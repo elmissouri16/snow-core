@@ -54,3 +54,22 @@ Results are JSON for later analysis. Compare `summary[].success_rate` first,
 then p50/p95 wall time, CPU/RSS, and token totals. Do not compare one-off runs;
 use multiple repetitions and report the model/provider/version, capability
 profile, and seed.
+
+## Compare a Snow setting
+
+`--snow-variant NAME=CONFIG` runs Snow against itself, once per config file.
+`finish-check/` measures the `finish_check` setting with eight small changes
+whose hidden tests the agent never sees:
+
+```sh
+python3 scripts/agent_bench.py \
+  --tasks benchmarks/finish-check/tasks.json \
+  --repo benchmarks/finish-check/workspace \
+  --snow-variant off=benchmarks/finish-check/off.json \
+  --snow-variant on=benchmarks/finish-check/on.json \
+  --model gpt-5.6-sol --repetitions 3 \
+  --results build/evidence/finish-check.json
+```
+
+`reference/` holds solutions that pass every hidden test; overlay it on a copy of
+`workspace/` to check the tests themselves.

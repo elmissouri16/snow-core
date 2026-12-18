@@ -1,0 +1,44 @@
+{
+  "tasks": [
+    {
+      "id": "durations",
+      "prompt": "Extend durations/durations.py. parse must also accept d (days) and w (weeks), a leading minus sign for the whole duration, and whitespace between parts. Units must appear from largest to smallest and at most once. Anything else, including an empty string, unknown units, a bare number or trailing text, must raise ValueError. format must support the new units and negative values, and return 0s for zero, so that parse(format(n)) == n for every integer n.",
+      "verify": "python3 -I \"$SNOW_BENCH_TASKS_DIR/hidden/durations.py\""
+    },
+    {
+      "id": "cache-ttl",
+      "prompt": "Add expiry to cache/cache.py. Cache takes an optional clock function (default time.monotonic) and set takes an optional ttl in seconds. An entry is expired once ttl seconds or more have passed since it was set; None means never, and a ttl of zero or less stores nothing and removes any existing entry for that key. Expired entries must be invisible to get, len and a new __contains__, and must be dropped before any live entry is evicted for capacity. Checking with in must not change recency. Setting a key again replaces its ttl.",
+      "verify": "python3 -I \"$SNOW_BENCH_TASKS_DIR/hidden/cache-ttl.py\""
+    },
+    {
+      "id": "versions",
+      "prompt": "Make versions/versions.py follow Semantic Versioning 2.0.0 precedence, including prerelease identifiers and build metadata. Keep key(version) usable as a sort key and latest(versions) returning the original string. Add a stable_only=False parameter to latest that ignores prereleases and returns None if nothing is left. Invalid versions, such as 1.2, 01.2.3, v1.2.3 or 1.0.0-01, must raise ValueError from key.",
+      "verify": "python3 -I \"$SNOW_BENCH_TASKS_DIR/hidden/versions.py\""
+    },
+    {
+      "id": "toc",
+      "prompt": "Fix toc/toc.py. Headings inside fenced code blocks (``` or ~~~, closed only by a fence of the same character at least as long) must be ignored. Only one to six # characters followed by a space count as a heading, and optional closing # characters are not part of the title. Slugs must keep only letters, digits, hyphens, underscores and spaces, with each space becoming a hyphen. Repeated slugs get -1, -2 and so on, and must never collide with another heading's slug. Indentation must be relative to the shallowest heading in the document.",
+      "verify": "python3 -I \"$SNOW_BENCH_TASKS_DIR/hidden/toc.py\""
+    },
+    {
+      "id": "shop-decimal",
+      "prompt": "Prices in the shop package are wrong by a cent in some orders because it uses floats. Rename line_total to line_amount everywhere, make line_amount and order_total compute with decimal.Decimal and return Decimal rounded half up to two places, and accept int, float, str or Decimal inputs (a float means its printed value, so 1.005 is exactly 1.005). Tax is applied to the sum of the rounded lines. The report and the command line output format must stay the same.",
+      "verify": "python3 -I \"$SNOW_BENCH_TASKS_DIR/hidden/shop-decimal.py\""
+    },
+    {
+      "id": "task-order",
+      "prompt": "tasks/order.py hangs or crashes on cycles and is slow on large graphs. Rewrite order so it works for graphs with 200000 tasks in a single dependency chain. Among tasks that are ready at the same time, the one listed first in the mapping must come first. A dependency missing from the mapping must raise KeyError with its name. A cycle must raise a new CycleError (a ValueError) whose cycle attribute lists one cycle, starting and ending with the same name, where each task depends on the next. Duplicate dependencies are allowed.",
+      "verify": "python3 -I \"$SNOW_BENCH_TASKS_DIR/hidden/task-order.py\""
+    },
+    {
+      "id": "rotate",
+      "prompt": "logs/rotate.sh breaks on some file names and prints errors when old logs are missing. Make it a robust POSIX sh script: support spaces and leading dashes in file names, stay silent when numbered files are missing, recreate FILE empty with the same permissions after rotating, do nothing and exit 0 when FILE does not exist or is empty, delete numbered files above KEEP, and treat KEEP 0 as simply emptying FILE. A wrong number of arguments or a KEEP that is not a non-negative integer must print a usage line to stderr and exit 2 without changing anything.",
+      "verify": "python3 -I \"$SNOW_BENCH_TASKS_DIR/hidden/rotate.py\""
+    },
+    {
+      "id": "free-slots",
+      "prompt": "free_slots in bookings/calendar.py returns wrong slots when bookings overlap, nest, or reach outside the window. Fix it for timezone-aware datetimes, and add a buffer parameter (a timedelta, default none) that must stay free on both sides of every booking but not at the window edges. Bookings wholly outside the window still apply their buffer inside it. Slots must be returned in UTC and have a positive length of at least minimum, measured in real elapsed time even across daylight saving changes. Naive datetimes must raise ValueError. A booking that ends at or before it starts must raise ValueError. Do not modify the bookings argument.",
+      "verify": "python3 -I \"$SNOW_BENCH_TASKS_DIR/hidden/free-slots.py\""
+    }
+  ]
+}

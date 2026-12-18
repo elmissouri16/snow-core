@@ -54,6 +54,8 @@ def parse_args() -> argparse.Namespace:
     parser.add_argument("--snow-bin", default="snow")
     parser.add_argument("--codex-bin", default="codex")
     parser.add_argument("--agents", nargs="+", choices=("snow", "codex"), default=("snow", "codex"))
+    parser.add_argument("--snow-variant", action="append", default=[], metavar="NAME=CONFIG",
+                        help="compare Snow with itself: run once per named config file instead of --agents (repeatable)")
     parser.add_argument("--repetitions", type=int, default=1)
     parser.add_argument("--timeout", type=int, default=1800, help="agent timeout in seconds")
     parser.add_argument("--verify-timeout", type=int, default=300)
@@ -61,7 +63,16 @@ def parse_args() -> argparse.Namespace:
     parser.add_argument("--keep-workspaces", action="store_true")
     parser.add_argument("--workspaces", type=Path, help="workspace run root; defaults to a temporary directory")
     parser.add_argument("--dry-run", action="store_true")
-    return parser.parse_args()
+    args = parser.parse_args()
+    args.variants = {}
+    for item in args.snow_variant:
+        name, separator, config = item.partition("=")
+        if not name or not separator or not Path(config).is_file() or name in args.variants:
+            parser.error(f"--snow-variant needs a unique NAME=CONFIG with an existing file: {item!r}")
+        args.variants[name] = str(Path(config).resolve())
+    if args.variants:
+        args.agents = [f"snow:{name}" for name in args.variants]
+    return args
 
 
 def load_tasks(path: Path) -> list[dict[str, Any]]:
@@ -102,7 +113,7 @@ def parse_time_metrics(stderr: str) -> dict[str, float | int]:
     return metrics
 
 
-def run_process(command: list[str], cwd: Path, timeout: int) -> dict[str, Any]:
+def run_process(command: list[str], cwd: Path, timeout: int, env: dict[str, str] | None = None) -> dict[str, Any]:
     wrapped = time_wrapper() + command
     started = time.perf_counter()
     try:
@@ -114,6 +125,7 @@ def run_process(command: list[str], cwd: Path, timeout: int) -> dict[str, Any]:
             stderr=subprocess.PIPE,
             timeout=timeout,
             check=False,
+            env=env,
         )
         timed_out = False
     except subprocess.TimeoutExpired as exc:
@@ -190,7 +202,7 @@ def collect_usage(stdout: str) -> dict[str, int]:
     return totals
 
 
-def verify_task(task: dict[str, Any], cwd: Path, timeout: int) -> dict[str, Any]:
+def verify_task(task: dict[str, Any], cwd: Path, timeout: int, tasks_dir: Path) -> dict[str, Any]:
     verify = task.get("verify")
     if not verify:
         return {"exit_code": 0, "wall_time_s": 0.0, "skipped": True}
@@ -200,7 +212,9 @@ def verify_task(task: dict[str, Any], cwd: Path, timeout: int) -> dict[str, Any]
         command = verify
     else:
         raise ValueError(f"task {task['id']}: verify must be a string or argv array")
-    result = run_process(command, cwd, timeout)
+    # Hidden tests may sit beside the task file. Only the verifier is told where,
+    # so the agent cannot find them through its environment.
+    result = run_process(command, cwd, timeout, {**os.environ, "SNOW_BENCH_TASKS_DIR": str(tasks_dir)})
     return {"exit_code": result["metrics"]["exit_code"], "wall_time_s": result["metrics"]["wall_time_s"], "stderr": result["stderr"][-4000:]}
 
 
@@ -214,9 +228,12 @@ def agent_command(agent: str, args: argparse.Namespace, prompt: str, cwd: Path) 
         + ". Do not use network access, delegation, plugins, MCP, or skills.\n\n"
     )
     effective_prompt = policy + prompt
-    if agent == "snow":
+    if agent == "snow" or agent.startswith("snow:"):
+        # Variants run with a disposable home, so only sign-in is shared.
+        auth = Path(os.environ.get("SNOW_HOME") or Path.home() / ".snow") / "auth.json"
+        config = ["--config", args.variants[agent.removeprefix("snow:")], "--auth", str(auth)] if ":" in agent else []
         return [
-            args.snow_bin, "--mode", "json", "--provider", args.provider,
+            args.snow_bin, *config, "--mode", "json", "--provider", args.provider,
             "--model", args.model, "--permission", "allow", "--session",
             str(cwd / ".snow-benchmark-session.db"), "--tools", ",".join(tools),
             "--no-mcp", "--no-skills", "--no-plugins", "--no-subagents",
@@ -291,7 +308,7 @@ def main() -> int:
     logs_root.mkdir(parents=True, exist_ok=True)
 
     for index, (task, agent, repetition) in enumerate(jobs, 1):
-        run_id = f"{index:04d}-{task['id']}-{agent}-r{repetition}"
+        run_id = f"{index:04d}-{task['id']}-{agent.replace(':', '-')}-r{repetition}"
         workspace = results_root / run_id
         copy_workspace(source, workspace)
         prompt = str(task["prompt"])
@@ -301,8 +318,9 @@ def main() -> int:
             print("  "+" ".join(command), flush=True)
             shutil.rmtree(workspace, ignore_errors=True)
             continue
-        run = run_process(command, workspace, args.timeout)
-        verification = verify_task(task, workspace, args.verify_timeout)
+        env = {**os.environ, "SNOW_HOME": str(results_root / "snow-home")} if args.variants else None
+        run = run_process(command, workspace, args.timeout, env)
+        verification = verify_task(task, workspace, args.verify_timeout, args.tasks.resolve().parent)
         agent_metrics = run["metrics"]
         success = agent_metrics["exit_code"] == 0 and verification["exit_code"] == 0 and not agent_metrics["timed_out"]
         record = {
