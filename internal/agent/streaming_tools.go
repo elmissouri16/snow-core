@@ -554,6 +554,10 @@ func (a *Agent) takeRepeatedToolReminder() string {
 	defer a.mu.Unlock()
 	reminder := strings.Join(a.repeatedTool.reminders, "\n\n")
 	a.repeatedTool.reminders = nil
+	if reminder == "" {
+		reminder = a.progress.reminder
+	}
+	a.progress.reminder = ""
 	return reminder
 }
 
@@ -828,6 +832,7 @@ func (a *Agent) executeOne(ctx context.Context, cb protocol.ContentBlock, parent
 	// Run the tool with panic recovery and bridge progress into the agent
 	// event stream used by the TUI, SDK, print mode, and RPC.
 	var tr tools.ToolResult
+	started := time.Now()
 	goalErr := a.prepareGoalCreation(tool)
 	if goalErr != nil {
 		tr = tools.ErrorResult(goalErr)
@@ -860,6 +865,7 @@ func (a *Agent) executeOne(ctx context.Context, cb protocol.ContentBlock, parent
 	} else {
 		out = tr.Content
 	}
+	a.observeToolProgress(cb.Name, rawArgs, out, tr.IsError, time.Since(started))
 	out = a.spillToolResult(ctx, cb.Name, cb.ToolCallID, out, tr.Details)
 	msg := protocol.NewToolResultMessage(newID(), parent, cb.ToolCallID, cb.Name, out, tr.IsError)
 	msg.PluginTransforms = pluginChanges

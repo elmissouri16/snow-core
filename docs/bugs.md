@@ -1,5 +1,14 @@
 # Known bugs
 
+## BUG-275: Cycles of different tool calls run without limit
+
+- **Status:** Resolved — verified with scripted loops before and after the fix.
+- **Severity:** High
+- **Surface:** Agent turn loop (`internal/agent`), every surface.
+- **Evidence:** The repeat guard saw only identical consecutive calls. Scripted models that alternated two reads, cycled three calls, or flipped one edit back and forth ran to a 300-step cap with no reminder. When compaction dropped a file the model still needed, it re-read that file and triggered the next compaction: 148 compactions in 300 steps. Snow has no step limit by default.
+- **Resolution:** A per-turn progress guard that compaction does not reduce reminds the model twice, then stops the turn. See `docs/architecture.md`.
+- **Verification:** `TestNoProgressLoopsStop` ends all five loops within 19 steps; `TestProductiveLongTurnsAreNotStopped` completes four 200-step turns unchanged. A repeated command whose output differs each time, such as printed timings, still counts as progress.
+
 ## BUG-274: A saved thinking level overrides newer explicit choices
 
 - **Status:** Resolved — verified with an app restart regression.

@@ -199,6 +199,7 @@ type Agent struct {
 	// repeatedTool tracks identical consecutive calls across provider steps in
 	// one admitted run. It is advisory only and resets for each fresh user turn.
 	repeatedTool          repeatedToolCallState
+	progress              progressGuard
 	turnToolCalls         int
 	turnUsage             protocol.Usage
 	usageSet              bool

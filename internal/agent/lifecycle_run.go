@@ -618,6 +618,7 @@ func (a *Agent) run(ctx context.Context) error {
 		retryStarted = time.Time{}
 		retryRecovery = false
 		naturalStop := false
+		var progressErr error
 		switch stop {
 		case protocol.StopToolUse:
 			// Steering never skips tool calls. Finish the complete serial batch,
@@ -640,6 +641,7 @@ func (a *Agent) run(ctx context.Context) error {
 			} else {
 				syntheticOnlyBatches = 0
 			}
+			progressErr = a.finishProgressStep()
 			if err := ctx.Err(); err != nil {
 				err = errors.Join(err, a.persistAbortedBoundary())
 				a.publish(protocol.AgentEvent{Type: protocol.EvAborted})
@@ -671,6 +673,10 @@ func (a *Agent) run(ctx context.Context) error {
 			}
 			syntheticOnlyBatches = 0
 			continue
+		}
+		if progressErr != nil {
+			a.publish(protocol.AgentEvent{Type: protocol.EvError, Message: progressErr.Error()})
+			return progressErr
 		}
 		if naturalStop {
 			// takeQueuedInput atomically closed admission with the final empty
@@ -793,6 +799,7 @@ func (a *Agent) deliverQueuedInput(ctx context.Context, item protocol.QueuedInpu
 	// admitted run, so it resets both Plan response state and loop detection.
 	a.turnPlanSeen = false
 	a.repeatedTool = repeatedToolCallState{}
+	a.progress = progressGuard{}
 	a.mu.Unlock()
 	a.publish(protocol.AgentEvent{Type: protocol.EvSessionUpdated})
 	if err := a.activateExplicitSkillMentions(ctx, item.Text); err != nil {

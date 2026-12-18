@@ -328,6 +328,7 @@ func (a *Agent) resetTurnExecutionLocked() {
 	a.toolStarts = make(map[string]time.Time)
 	a.toolDisplays = make(map[string]toolDisplayState)
 	a.repeatedTool = repeatedToolCallState{}
+	a.progress = progressGuard{}
 	a.turnToolCalls = 0
 	a.turnUsage = protocol.Usage{}
 	a.usageSet = false

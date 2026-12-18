@@ -348,7 +348,12 @@ events and never drive the loop themselves.
     run instead of looping without a turn limit.
 11. Identical consecutive tool calls are detected per admitted run using
     canonical JSON arguments; bounded advisory reminders at counts 3, 5, and 8
-    do not veto execution.
+    do not veto execution. A separate per-turn progress guard covers cycles of
+    different calls. It remembers result digests across compaction; a step whose
+    calls only return results already seen at least twice is stale. New output
+    or a new file change clears the streak, waiting tools and calls of 5 seconds
+    or longer never count, and queued user input starts fresh. The model is
+    reminded at 3 and 7 stale steps; the turn stops with an error at 10.
 12. The agent owns one structured provider-retry episode. Adapters classify
     temporary outage/throttle failures and expose `Retry-After` but do not
     schedule transient retries; ChatGPT retains only its guarded 401 refresh.
@@ -951,7 +956,7 @@ tools are permission-gated; `read` remains allowed in deny/ask modes, while
 deferred `webfetch` is filtered in deny mode. Unknown tool names return a
 `tool_result` error string, panics are recovered to error results, and exact
 consecutive repeats are advisory-loop-guarded without changing permission or
-execution policy.
+execution policy. Turns that stop making progress are ended by the progress guard.
 
 Tool descriptors separately carry a normalized effect (`read_only`,
 `mutating`, or `conditional`). Plan Mode uses one shared effect policy for both

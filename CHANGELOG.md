@@ -36,6 +36,10 @@ also include the generated GitHub comparison for the tagged commit.
 
 ### Fixed
 
+- Snow now stops a turn that keeps repeating earlier tool calls with the same
+  results, after reminding the model twice. Alternating calls, and re-reading
+  files that compaction just dropped, could previously run without limit
+  (BUG-275). Send a message to continue a stopped turn.
 - Source builds work again on machines without a warm module cache: Snow no
   longer depends on the deleted `github.com/enetx` modules.
 - Response preferences (thinking level, Plan-mode thinking, reasoning summary,

@@ -10,6 +10,7 @@ installed or connected to a provider.
 ## On this page
 
 - [Navigate the TUI](#navigate-the-tui)
+- [When Snow stops a repeating turn](#when-snow-stops-a-repeating-turn)
 - [Steer active work](#steer-active-work)
 - [Use slash commands](#use-slash-commands)
 - [Use composer completions](#use-composer-completions)
@@ -125,6 +126,13 @@ point visible.
 Copy uses a host clipboard utility locally and OSC 52 over SSH or as a fallback,
 with tmux/screen passthrough. A “sent” status means the command was written; the
 terminal does not acknowledge that it changed the clipboard.
+
+## When Snow stops a repeating turn
+
+If several steps in a row only repeat earlier tool calls and get the same
+results, Snow reminds the model and then stops the turn with a "no progress"
+message. Nothing is lost: send a message, ideally with a hint, to continue.
+Waiting on processes or slow commands does not count as repeating.
 
 ## Steer active work
 
