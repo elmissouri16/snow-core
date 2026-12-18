@@ -774,6 +774,10 @@ func (m *Model) update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		default:
 			m.lastStatus = "selected branch " + msg.branch.Name
 		}
+	case fileRewindListMsg:
+		m.applyFileRewindList(msg)
+	case fileRewindResultMsg:
+		m.applyFileRewindResult(msg)
 	case worktreeForkMsg:
 		if msg.generation != m.pickerGeneration {
 			return m, nil

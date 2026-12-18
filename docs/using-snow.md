@@ -16,6 +16,7 @@ installed or connected to a provider.
 - [Use composer completions](#use-composer-completions)
 - [Choose Plan Mode or a Thread Goal](#choose-plan-mode-or-a-thread-goal)
 - [Manage sessions](#manage-sessions)
+- [Rewind file changes](#rewind-file-changes)
 - [Answer model questions](#answer-model-questions)
 - [Choose a runtime mode](#choose-a-runtime-mode)
 - [Use common flags](#use-common-flags)
@@ -170,6 +171,7 @@ models remain visible while discovery runs.
 | `/compact`, `/context` | Compact or inspect model context |
 | `/sessions`, `/resume`, `/new` | Manage saved conversations |
 | `/fork`, `/tree` | Fork or navigate conversation branches |
+| `/rewind` | Undo file changes Snow made since a turn |
 | `/agent [path]` | Inspect subagents |
 | `/processes [id or name]` | Inspect managed processes |
 | `/mcp`, `/skills [clear]` | Inspect configured capabilities |
@@ -257,6 +259,23 @@ snow --no-session -p "review this directory"
 Inside the TUI, `/sessions` switches conversations, `/tree` manages branches,
 `/compact` checkpoints older context, and `/fork` creates a branch, independent
 session, or Git worktree fork. See [Sessions and branches](sessions.md).
+
+## Rewind file changes
+
+`/rewind` lists the turns in which Snow's `write` and `edit` tools changed
+files, including edits made by subagents. Choose a turn to see what would
+happen to each file, then confirm to put the files back to how they were before
+that turn.
+
+- A file that you, a command, or another program changed after Snow did is kept
+  and listed, never overwritten. This includes files that a formatter rewrote.
+- Files Snow created are deleted, and folders it created stay.
+- A rewind appears in the list too, so you can undo it the same way.
+- The chat is unchanged. Snow tells the model which files were rewound.
+
+Rewind does not cover changes made by Bash, plugins, or MCP servers, files
+over 4 MiB, or sessions started with `--no-session`. It is a convenience, not a
+replacement for version control.
 
 ## Answer model questions
 

@@ -93,6 +93,7 @@ keeps UI dependencies out of core packages.
 │   ├── agent/               # provider → stream → permission → tools turn loop
 │   ├── app/                 # runtime wiring and provider/model/session catalogs
 │   ├── artifact/            # immutable session-scoped tool-result spill artifacts
+│   ├── filehistory/         # private originals and change log behind file rewind
 │   ├── auth/                # credential model and memory/file stores
 │   ├── buildinfo/           # single linked build-version default
 │   ├── cli/                 # Cobra commands, surface dispatch, CLI fixtures/tests
@@ -181,6 +182,7 @@ keeps UI dependencies out of core packages.
 | `internal/update` | Bounded GitHub release discovery, verification, and atomic self-update |
 | `internal/tui` | Bubble Tea UI, markdown, mentions, askers |
 | `internal/artifact` | Immutable session-scoped tool-result spill artifacts |
+| `internal/filehistory` | Private originals and an append-only change log for file rewind. Records precede each built-in mutation; workspace-scoped rather than branch-scoped, so it is not part of the session tree |
 | `internal/goal` | Branch-scoped persistent Thread Goals lifecycle |
 | `internal/plan` | Plan collaboration-mode contract and parser |
 | `internal/tempfile` | Crash-orphaned atomic-write cleanup |

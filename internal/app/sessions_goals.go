@@ -428,7 +428,13 @@ func (a *App) DeleteSession(path, expectedID string) error {
 	if err != nil {
 		return err
 	}
-	deleter, _ := a.artifacts.(artifact.SessionDeleter)
+	var deleter artifact.SessionDeleters
+	if a.fileHistory != nil {
+		deleter = append(deleter, a.fileHistory)
+	}
+	if artifacts, ok := a.artifacts.(artifact.SessionDeleter); ok {
+		deleter = append(deleter, artifacts)
+	}
 	err = sessiondelete.Delete(context.Background(), index, a.cwd, path, expectedID, config.GlobalDir(), deleter)
 	if cleanup, ok := errors.AsType[*sessiondelete.CleanupError](err); ok {
 		return &SessionDeleteCleanupError{Err: cleanup.Err}

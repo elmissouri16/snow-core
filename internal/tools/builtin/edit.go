@@ -176,6 +176,15 @@ func (e *Edit) Run(ctx context.Context, args json.RawMessage, host tools.ToolHos
 	if err := ctx.Err(); err != nil {
 		return tools.ErrorResult(err), nil
 	}
+	if _, limit := fileChangeHost(host); limit > 0 {
+		if path, err := guard.Resolve(a.Path); err == nil {
+			change := tools.FileChange{Path: path, BeforeHash: contentHash(data), AfterHash: contentHash([]byte(updated)), Mode: info.Mode().Perm()}
+			if len(data) <= limit {
+				change.Before = data
+			}
+			recordFileChange(ctx, host, change)
+		}
+	}
 	snapshot := &rootedEditSnapshot{info: info, content: content}
 	if err := atomicReplaceRooted(ctx, rooted, []byte(updated), info.Mode().Perm(), true, snapshot); err != nil {
 		return tools.ErrorResult(fmt.Errorf("edit: %w", err)), nil

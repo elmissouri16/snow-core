@@ -689,6 +689,11 @@ func (a *App) Close() error {
 			errs = append(errs, err)
 		}
 	}
+	if a.fileHistory != nil {
+		if err := a.fileHistory.Close(); err != nil {
+			errs = append(errs, err)
+		}
+	}
 	if a.sessionQuery != nil {
 		if err := a.sessionQuery.Close(); err != nil {
 			errs = append(errs, err)

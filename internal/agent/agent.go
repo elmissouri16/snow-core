@@ -101,6 +101,9 @@ type Options struct {
 	// FinishCheck asks once for verification when a turn would end with file
 	// changes that no successful command followed.
 	FinishCheck bool
+	// FileHistory preserves originals of built-in file edits for rewinding.
+	// Subagents share the root's store so their edits belong to its turn.
+	FileHistory FileHistory
 	// Thinking level forwarded to providers that support reasoning effort.
 	Thinking protocol.ThinkingLevel
 	// ReasoningSummary and TextVerbosity are forwarded to adapters that support
@@ -204,6 +207,7 @@ type Agent struct {
 	repeatedTool          repeatedToolCallState
 	progress              progressGuard
 	finish                finishCheck
+	rewindNote            string
 	turnToolCalls         int
 	turnUsage             protocol.Usage
 	usageSet              bool

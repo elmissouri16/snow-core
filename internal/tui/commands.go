@@ -264,6 +264,12 @@ func (m *Model) runCommandWithDisplay(line, displayLine string) (tea.Model, tea.
 			return m, nil
 		}
 		return m.startForkPick()
+	case "/rewind":
+		if len(args) > 0 {
+			m.pushLine(styleError.Render("/rewind takes no arguments"))
+			return m, nil
+		}
+		return m.startFileRewind()
 	case "/new":
 		if len(args) > 0 {
 			m.pushLine(styleError.Render("/new takes no arguments"))

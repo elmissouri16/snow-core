@@ -17,6 +17,7 @@ import (
 	"github.com/elmissouri16/snow-core/internal/config"
 	ctxpkg "github.com/elmissouri16/snow-core/internal/context"
 	"github.com/elmissouri16/snow-core/internal/diagnostics"
+	"github.com/elmissouri16/snow-core/internal/filehistory"
 	goalpkg "github.com/elmissouri16/snow-core/internal/goal"
 	internalmcp "github.com/elmissouri16/snow-core/internal/mcp"
 	"github.com/elmissouri16/snow-core/internal/permission"
@@ -299,6 +300,15 @@ func New(ctx context.Context, opts Options) (result *App, retErr error) {
 	defer func() {
 		if retErr != nil {
 			retErr = errors.Join(retErr, artifactStore.Close())
+		}
+	}()
+	fileHistory, err := filehistory.Open(filepath.Join(config.GlobalDir(), filehistory.DirName))
+	if err != nil {
+		return nil, fmt.Errorf("app: %w", err)
+	}
+	defer func() {
+		if retErr != nil {
+			retErr = errors.Join(retErr, fileHistory.Close())
 		}
 	}()
 	for _, tool := range []tools.Tool{
@@ -711,6 +721,7 @@ func New(ctx context.Context, opts Options) (result *App, retErr error) {
 		Goal:             goalController,
 		SkillNames:       skillNames,
 		Artifacts:        artifactStore,
+		FileHistory:      fileHistory,
 		Retry:            agentRetryOptions(cfg.Retry),
 		Compaction: agent.CompactionOptions{RetainTokens: cfg.Compaction.RetainTokens, MinRetainedTurns: cfg.Compaction.MinRetainedTurns,
 			SummaryMaxTokens: cfg.Compaction.SummaryMaxTokens, Fallback: cfg.Compaction.Fallback, Guidance: cfg.Compaction.Guidance,
@@ -853,7 +864,7 @@ func New(ctx context.Context, opts Options) (result *App, retErr error) {
 				SystemPrompt: childSystem, ToolGuidance: runtimeToolGuidance(), FixedContextBudgetPercent: cfg.FixedContextBudgetPercent,
 				Model: childModel, Thinking: spec.State.Thinking, ReasoningSummary: reasoningSummary,
 				TextVerbosity: textVerbosity, CollaborationMode: protocol.ModeDefault, Identity: spec.State.Agent.Clone(),
-				SkillNames: childSkillNames, Artifacts: artifactStore, Retry: agentRetryOptions(cfg.Retry), Compaction: agent.CompactionOptions{RetainTokens: cfg.Compaction.RetainTokens, MinRetainedTurns: cfg.Compaction.MinRetainedTurns,
+				SkillNames: childSkillNames, Artifacts: artifactStore, FileHistory: fileHistory, Retry: agentRetryOptions(cfg.Retry), Compaction: agent.CompactionOptions{RetainTokens: cfg.Compaction.RetainTokens, MinRetainedTurns: cfg.Compaction.MinRetainedTurns,
 					SummaryMaxTokens: cfg.Compaction.SummaryMaxTokens, Fallback: cfg.Compaction.Fallback, Guidance: cfg.Compaction.Guidance,
 					AutoThresholdPercent: cfg.Compaction.AutoThresholdPercent, ToolHistoryBudgetPercent: cfg.Compaction.ToolHistoryBudgetPercent,
 					ToolResultInlineBytes: cfg.Compaction.ToolResultInlineBytes, HistoricalToolResultThreshold: cfg.Compaction.HistoricalToolResultThreshold}})
@@ -933,6 +944,7 @@ func New(ctx context.Context, opts Options) (result *App, retErr error) {
 		sessionHistory:     sessionHistory,
 		sessionQuery:       sessionQuery,
 		artifacts:          artifactStore,
+		fileHistory:        fileHistory,
 	}
 	if skillCatalog != nil {
 		a.SkillDiagnostics = skillCatalog.Diagnostics()

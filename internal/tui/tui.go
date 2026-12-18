@@ -618,6 +618,8 @@ type Model struct {
 	branchAction string // fork|rename|delete
 	branchInput  string
 
+	rewind fileRewindState
+
 	// Conversation fork destination picker state.
 	pickFork    bool
 	forkIndex   int

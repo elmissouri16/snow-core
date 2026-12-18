@@ -456,9 +456,7 @@ func (a *Agent) run(ctx context.Context) error {
 		if reminder := a.takeRepeatedToolReminder(); reminder != "" {
 			internalContext = append(internalContext, protocol.InternalContextFragment{Source: "loop-guard", Text: reminder})
 		}
-		if a.takeFinishCheck() {
-			internalContext = append(internalContext, protocol.InternalContextFragment{Source: "finish-check", Text: finishCheckText})
-		}
+		internalContext = append(internalContext, a.oneTimeContext()...)
 		if retryRecovery {
 			internalContext = append(internalContext, protocol.InternalContextFragment{Source: "provider-recovery", Text: "The previous provider response was interrupted. Continue from the durable conversation and tool results. Do not assume unrecorded work completed, and do not repeat completed side effects unless the recorded result proves a retry is needed."})
 		}
@@ -530,6 +528,7 @@ func (a *Agent) run(ctx context.Context) error {
 		reportOnly := a.beginGoalReport()
 		stop, err := a.streamTurnWithErrors(ctx, req, false)
 		if err == nil || providerFailureActivity(err) {
+			a.oneTimeContextDelivered()
 			for _, fragment := range req.InternalContext {
 				if reusableInternalContext(fragment) {
 					persistedInternalContext[internalContextPersistenceKey(fragment)] = true

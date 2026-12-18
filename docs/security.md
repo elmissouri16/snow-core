@@ -585,6 +585,14 @@ A detected change returns a conflict without replacing the newer file; read
 the file again before retrying. `write` still intentionally replaces the entire
 file with the supplied content.
 
+For `/rewind`, both tools first save the original file content privately under
+`SNOW_HOME/file-history`, up to 4 MiB per file and 256 MiB per session. These
+copies can contain secrets from the files Snow edited. They are kept until the
+session is deleted, and are not kept for `--no-session`. Rewinding uses the same
+pinned roots and locking, acts only on files whose content is exactly what Snow
+last left, and refuses a path that now resolves elsewhere. The model cannot
+start a rewind.
+
 External editors, shell commands, plugins, and other Snow processes do not
 participate in this coordination. An external write after the final validation
 but before rename can still race an edit: portable atomic replacement does not

@@ -10,6 +10,7 @@ import (
 	"github.com/elmissouri16/snow-core/internal/auth"
 	"github.com/elmissouri16/snow-core/internal/config"
 	"github.com/elmissouri16/snow-core/internal/diagnostics"
+	"github.com/elmissouri16/snow-core/internal/filehistory"
 	goalpkg "github.com/elmissouri16/snow-core/internal/goal"
 	internalmcp "github.com/elmissouri16/snow-core/internal/mcp"
 	"github.com/elmissouri16/snow-core/internal/permission"
@@ -97,6 +98,7 @@ type App struct {
 	sessionHistory       *builtin.SessionBinding
 	sessionQuery         *session.QueryEngine
 	artifacts            artifact.Store
+	fileHistory          *filehistory.Store
 	extensions           *extensionServices
 	pluginDeclarations   []javascript.Declaration
 	branchRestores       map[string]branchRestoreAuthorization // guarded by agent admission

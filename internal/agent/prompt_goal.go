@@ -259,6 +259,7 @@ func (a *Agent) promptTransaction(ctx context.Context, text string, attachments 
 	if err := a.persistTurnMarker(); err != nil {
 		return err
 	}
+	a.beginFileHistoryTurn(text)
 	a.publish(protocol.AgentEvent{Type: protocol.EvRunStatsUpdated})
 
 	content := make([]protocol.ContentBlock, 0, 1+len(attachments))
@@ -440,6 +441,7 @@ func (a *Agent) internalTurn(ctx context.Context, budgetWrap bool) (retErr error
 	if err := a.persistTurnMarker(); err != nil {
 		return err
 	}
+	a.beginFileHistoryTurn("Goal: " + g.Objective)
 	a.publish(protocol.AgentEvent{Type: protocol.EvRunStatsUpdated})
 	a.publish(protocol.AgentEvent{Type: protocol.EvThreadGoalUpdated, ThreadGoal: &protocol.ThreadGoalUpdate{Goal: g.Clone()}, TurnOrigin: "goal", TurnID: a.turnID, GoalContinuing: true})
 	retErr = a.run(runCtx)

@@ -7,6 +7,11 @@ also include the generated GitHub comparison for the tagged commit.
 
 ### Added
 
+- `/rewind` undoes file changes made by Snow's `write` and `edit` tools since a
+  chosen turn, with a preview first. Files changed by anything else are kept,
+  and a rewind can be undone. RPC clients get `file_rewind_list`,
+  `file_rewind_preview`, and `file_rewind_commit`. Originals are stored
+  privately under `SNOW_HOME/file-history` until the session is deleted.
 - Optional `finish_check` setting. When a turn would end with file changes that
   no successful command followed, Snow asks the model once to check its work
   against the request. Off by default.

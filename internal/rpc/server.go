@@ -266,6 +266,8 @@ func (s *Server) handle(ctx context.Context, req Request) error {
 		return s.handleSessionReasoning(ctx, req)
 	case "history_branch_fork", "history_session_fork", "history_branch_rename":
 		return s.handleHistoryControl(ctx, req)
+	case "file_rewind_list", "file_rewind_preview", "file_rewind_commit":
+		return s.handleFileRewind(ctx, req)
 	case "compaction_start":
 		return s.handleCompactionStart(ctx, req)
 	case "managed_steer":

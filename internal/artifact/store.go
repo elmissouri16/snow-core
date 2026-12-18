@@ -101,6 +101,12 @@ func namespace(sessionID string) string {
 	return "session-" + hex.EncodeToString(sum[:16])
 }
 
+// OpenNamespace opens one session's private directory beneath root, with the
+// same symlink and identity checks used for artifacts.
+func OpenNamespace(root *os.Root, sessionID string, create bool) (*os.Root, error) {
+	return openVerifiedNamespace(root, namespace(sessionID), create)
+}
+
 func artifactID(sessionID, key, text string) string {
 	sum := sha256.Sum256([]byte(sessionID + "\x00" + key + "\x00" + text))
 	return "artifact-" + hex.EncodeToString(sum[:16])

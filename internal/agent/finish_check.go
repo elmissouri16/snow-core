@@ -50,11 +50,3 @@ func (a *Agent) requestFinishCheck() bool {
 	a.finish.asked, a.finish.pending = true, true
 	return true
 }
-
-func (a *Agent) takeFinishCheck() bool {
-	a.mu.Lock()
-	defer a.mu.Unlock()
-	pending := a.finish.pending
-	a.finish.pending = false
-	return pending
-}

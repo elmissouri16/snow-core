@@ -11,6 +11,7 @@ from the terminal.
 - [Name a session](#name-a-session)
 - [Create and switch branches](#create-and-switch-branches)
 - [Compact a long conversation](#compact-a-long-conversation)
+- [Rewind files](#rewind-files)
 - [Fork an independent session](#fork-an-independent-session)
 - [Fork into a Git worktree](#fork-into-a-git-worktree)
 - [Plugin workflow state](#plugin-workflow-state)
@@ -99,6 +100,12 @@ model's context window requires it.
 
 Compaction changes what Snow sends to the provider; it does not delete the
 original conversation.
+
+## Rewind files
+
+Branches and restores change only the conversation. To undo Snow's own file
+edits, use [`/rewind`](using-snow.md#rewind-file-changes). Deleting a session
+also deletes the originals kept for it. Forks start with no file history.
 
 ## Fork an independent session
 

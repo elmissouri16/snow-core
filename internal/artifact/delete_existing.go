@@ -25,3 +25,14 @@ func (d ExistingSessionDeleter) DeleteSession(ctx context.Context, id string) er
 	defer store.Close()
 	return store.DeleteSession(ctx, id)
 }
+
+// SessionDeleters applies one deletion to several private stores.
+type SessionDeleters []SessionDeleter
+
+func (d SessionDeleters) DeleteSession(ctx context.Context, id string) error {
+	var errs []error
+	for _, deleter := range d {
+		errs = append(errs, deleter.DeleteSession(ctx, id))
+	}
+	return errors.Join(errs...)
+}

@@ -1663,7 +1663,10 @@
               "managed_steer",
               "session_reasoning_get",
               "session_reasoning_set",
-              "message_image"
+              "message_image",
+              "file_rewind_list",
+              "file_rewind_preview",
+              "file_rewind_commit"
             ]
           }
         },
@@ -2930,6 +2933,96 @@
             "data"
           ],
           "additionalProperties": false
+        }
+      },
+      "required": [
+        "type",
+        "command",
+        "success",
+        "data"
+      ],
+      "additionalProperties": false
+    },
+    {
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string",
+          "minLength": 0,
+          "maxLength": 256,
+          "pattern": "^[^\\x00]*$"
+        },
+        "type": {
+          "const": "response"
+        },
+        "command": {
+          "const": "file_rewind_list"
+        },
+        "success": {
+          "const": true
+        },
+        "data": {
+          "$ref": "file-rewind.schema.json#/$defs/file_rewind_list"
+        }
+      },
+      "required": [
+        "type",
+        "command",
+        "success",
+        "data"
+      ],
+      "additionalProperties": false
+    },
+    {
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string",
+          "minLength": 0,
+          "maxLength": 256,
+          "pattern": "^[^\\x00]*$"
+        },
+        "type": {
+          "const": "response"
+        },
+        "command": {
+          "const": "file_rewind_preview"
+        },
+        "success": {
+          "const": true
+        },
+        "data": {
+          "$ref": "file-rewind.schema.json#/$defs/file_rewind_result"
+        }
+      },
+      "required": [
+        "type",
+        "command",
+        "success",
+        "data"
+      ],
+      "additionalProperties": false
+    },
+    {
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string",
+          "minLength": 0,
+          "maxLength": 256,
+          "pattern": "^[^\\x00]*$"
+        },
+        "type": {
+          "const": "response"
+        },
+        "command": {
+          "const": "file_rewind_commit"
+        },
+        "success": {
+          "const": true
+        },
+        "data": {
+          "$ref": "file-rewind.schema.json#/$defs/file_rewind_result"
         }
       },
       "required": [

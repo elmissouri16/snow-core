@@ -393,6 +393,7 @@ a project. Do not automatically replay prepare/clone after uncertain output.
     "context_report",
     "debug_diagnostics",
     "diagnostics",
+    "file_rewind",
     "goals",
     "history_control",
     "goal_run",
@@ -1440,6 +1441,27 @@ ordinary prompt, tool execution, provider replay, or filesystem rollback.
 rejection. `branch_restore_unknown` means the mutation outcome cannot safely be
 established. Clients must not automatically retry an unknown commit or reuse a
 consumed token.
+
+### File rewind
+
+The optional `file_rewind` capability undoes changes made by the built-in
+`write` and `edit` tools. `file_rewind_list` returns at most 100 turns, newest
+first. `file_rewind_preview` reports an action for every affected file without
+changing anything, and `file_rewind_commit` applies it:
+
+```json
+{"id":"rewind-1","type":"file_rewind_list","params":{"session_id":"current-session"}}
+{"id":"rewind-2","type":"file_rewind_preview","params":{"session_id":"current-session","turn_id":"turn-id"}}
+{"id":"rewind-3","type":"file_rewind_commit","params":{"session_id":"current-session","turn_id":"turn-id","revision":7}}
+```
+
+Files return to their state before the chosen turn. Actions are `restore`,
+`recreate`, `remove`, `unchanged`, and `skip`; a skipped file carries a `reason`
+and is never modified. Send the preview's `revision` back: commit fails if
+anything was recorded since. Each file is checked again immediately before it
+changes, so a committed result can contain more skips than its preview. The
+runtime must be idle and the session saved. A rewind is listed as its own entry
+and can be rewound.
 
 ### `compact`
 

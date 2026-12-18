@@ -146,7 +146,7 @@ func (m *Model) renderSelectionCard(card selectionCard) string {
 }
 
 func (m *Model) selectionModalVisible() bool {
-	return m.confirmGoalReplace || m.planPrompt || m.pickFork || m.pickSession || m.pickTree || m.pickInfo || m.pickPermissionMode
+	return m.confirmGoalReplace || m.planPrompt || m.pickFork || m.rewind.open || m.pickSession || m.pickTree || m.pickInfo || m.pickPermissionMode
 }
 
 func (m *Model) renderSelectionModal() string {
@@ -157,6 +157,8 @@ func (m *Model) renderSelectionModal() string {
 		return m.renderPlanImplementationPrompt()
 	case m.pickFork:
 		return m.renderForkPicker()
+	case m.rewind.open:
+		return m.renderFileRewind()
 	case m.pickSession:
 		return m.renderSessionPicker()
 	case m.pickTree:

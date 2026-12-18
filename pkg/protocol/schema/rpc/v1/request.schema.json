@@ -2389,6 +2389,75 @@
         "params"
       ],
       "additionalProperties": false
+    },
+    {
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 256,
+          "pattern": "^[^\\x00]*$"
+        },
+        "type": {
+          "const": "file_rewind_list"
+        },
+        "params": {
+          "$ref": "file-rewind.schema.json#/$defs/file_rewind_listParams"
+        }
+      },
+      "required": [
+        "id",
+        "type",
+        "params"
+      ],
+      "additionalProperties": false
+    },
+    {
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 256,
+          "pattern": "^[^\\x00]*$"
+        },
+        "type": {
+          "const": "file_rewind_preview"
+        },
+        "params": {
+          "$ref": "file-rewind.schema.json#/$defs/file_rewind_previewParams"
+        }
+      },
+      "required": [
+        "id",
+        "type",
+        "params"
+      ],
+      "additionalProperties": false
+    },
+    {
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 256,
+          "pattern": "^[^\\x00]*$"
+        },
+        "type": {
+          "const": "file_rewind_commit"
+        },
+        "params": {
+          "$ref": "file-rewind.schema.json#/$defs/file_rewind_commitParams"
+        }
+      },
+      "required": [
+        "id",
+        "type",
+        "params"
+      ],
+      "additionalProperties": false
     }
   ]
 }

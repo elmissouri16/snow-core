@@ -7,6 +7,7 @@ import (
 
 	"github.com/elmissouri16/snow-core/internal/artifact"
 	"github.com/elmissouri16/snow-core/internal/config"
+	"github.com/elmissouri16/snow-core/internal/filehistory"
 	"github.com/elmissouri16/snow-core/internal/session"
 	"github.com/elmissouri16/snow-core/internal/sessiondelete"
 	"github.com/elmissouri16/snow-core/pkg/protocol"
@@ -21,7 +22,10 @@ type SessionDeleteControlService interface {
 type localSessionDeleteControl struct{ root, home string }
 
 func (d localSessionDeleteControl) DeleteSession(ctx context.Context, cwd, id string) error {
-	return sessiondelete.ByID(ctx, d.root, cwd, id, d.home, artifact.ExistingSessionDeleter{Path: filepath.Join(d.home, "artifacts")})
+	return sessiondelete.ByID(ctx, d.root, cwd, id, d.home, artifact.SessionDeleters{
+		artifact.ExistingSessionDeleter{Path: filepath.Join(d.home, "artifacts")},
+		artifact.ExistingSessionDeleter{Path: filepath.Join(d.home, filehistory.DirName)},
+	})
 }
 func defaultSessionDeleteControl() SessionDeleteControlService {
 	return localSessionDeleteControl{root: session.DefaultSessionsRoot(), home: config.GlobalDir()}

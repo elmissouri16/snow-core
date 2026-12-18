@@ -87,6 +87,7 @@ func TestRPCSchemasResolveWithoutNetwork(t *testing.T) {
 		"auth-status.schema.json",
 		"context-report.schema.json",
 		"handshake.schema.json",
+		"file-rewind.schema.json",
 		"history-control.schema.json",
 		"compaction-run.schema.json",
 		"managed-steer.schema.json",
@@ -321,6 +322,12 @@ func TestRPCRequestSchemaCoversKnownCommands(t *testing.T) {
 	for _, command := range KnownRPCCommands() {
 		value := RPCRequest{ID: "test", Type: command}
 		switch command {
+		case "file_rewind_list":
+			value.Params = json.RawMessage(`{"session_id":"session"}`)
+		case "file_rewind_preview":
+			value.Params = json.RawMessage(`{"session_id":"session","turn_id":"turn"}`)
+		case "file_rewind_commit":
+			value.Params = json.RawMessage(`{"session_id":"session","turn_id":"turn","revision":1}`)
 		case "history_branch_fork", "history_session_fork":
 			value.Params = json.RawMessage(`{"session_id":"session","source_branch_id":"main","source_tip_id":"","target_branch_id":"main","target_tip_id":"","name":"fork"}`)
 		case "history_branch_rename":

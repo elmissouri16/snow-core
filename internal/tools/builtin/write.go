@@ -125,6 +125,16 @@ func (w *Write) Run(ctx context.Context, args json.RawMessage, host tools.ToolHo
 	if err := ctx.Err(); err != nil {
 		return tools.ErrorResult(err), nil
 	}
+	if _, limit := fileChangeHost(host); limit > 0 {
+		original, err := readSnapshot(ctx, rooted, limit)
+		if err != nil {
+			return tools.ErrorResult(fmt.Errorf("write: read existing file: %w", err)), nil
+		}
+		if path, err := guard.Resolve(a.Path); err == nil {
+			recordFileChange(ctx, host, tools.FileChange{Path: path, BeforeHash: original.hash, Before: original.data,
+				AfterHash: contentHash([]byte(a.Content)), Mode: mode})
+		}
+	}
 	emitProgress(host, "writing file", false, false)
 	defer emitProgress(host, "write finished", true, false)
 	if err := atomicReplaceRooted(ctx, rooted, []byte(a.Content), mode, hasExisting, nil); err != nil {

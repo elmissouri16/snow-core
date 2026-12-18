@@ -655,6 +655,9 @@ func (m *Model) handleKey(msg tea.KeyPressMsg) (tea.Model, tea.Cmd) {
 	if m.pickFork {
 		return m.handleForkPick(msg)
 	}
+	if m.rewind.open {
+		return m.handleFileRewindKey(msg)
+	}
 
 	// --- Session picker ---
 	if m.pickSession {
