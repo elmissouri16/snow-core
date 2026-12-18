@@ -22,8 +22,6 @@ import (
 	"github.com/JohannesKaufmann/html-to-markdown/v2/converter"
 	"github.com/elmissouri16/snow-core/internal/tools"
 	"github.com/elmissouri16/snow-core/pkg/protocol"
-	surfhttp "github.com/enetx/http"
-	"github.com/enetx/surf"
 	"golang.org/x/net/html/charset"
 )
 
@@ -31,6 +29,9 @@ const (
 	defaultWebFetchTimeout = 30 * time.Second
 	maxWebFetchURLBytes    = 8 * 1024
 	maxWebFetchRedirects   = 10
+	maxWebFetchHeaderBytes = 1 << 20
+	webFetchUserAgent      = "Mozilla/5.0 (compatible; snow-webfetch)"
+	webFetchAccept         = "text/html,application/xhtml+xml,application/json;q=0.9,text/*;q=0.9,*/*;q=0.8"
 	webFetchTruncated      = "\n... [webfetch output truncated]"
 )
 
@@ -64,7 +65,7 @@ var blockedWebFetchPrefixes = []netip.Prefix{
 	netip.MustParsePrefix("ff00::/8"),
 }
 
-// WebFetch retrieves bounded public web content using Surf's Chrome profile.
+// WebFetch retrieves bounded public web content over the standard HTTP client.
 // It is registered as deferred so its full schema is loaded only when relevant.
 type WebFetch struct {
 	MaxOutputBytes int
@@ -96,7 +97,7 @@ func NewWebFetch() *WebFetch {
 func (w *WebFetch) Schema() tools.ToolSchema {
 	return tools.ToolSchema{
 		Name: "webfetch",
-		Description: "Fetch one public HTTP(S) URL with Surf's Chrome browser impersonation and return bounded readable Markdown or text. " +
+		Description: "Fetch one public HTTP(S) URL and return bounded readable Markdown or text. " +
 			"Redirects to private or non-HTTP(S) destinations are blocked; response content is never executed.",
 		Parameters: json.RawMessage(`{
   "type": "object",
@@ -160,16 +161,16 @@ func (w *WebFetch) Run(ctx context.Context, raw json.RawMessage, host tools.Tool
 	succeeded := false
 	defer func() { emitProgress(host, "fetch finished", true, !succeeded) }()
 
-	surfClient, httpClient, err := newWebFetchClient(timeout, policy)
-	if err != nil {
-		return tools.ErrorResult(err), nil
-	}
-	defer surfClient.Close()
+	httpClient := newWebFetchClient(timeout, policy)
+	defer httpClient.CloseIdleConnections()
 
 	req, err := stdhttp.NewRequestWithContext(runCtx, stdhttp.MethodGet, target.String(), nil)
 	if err != nil {
 		return tools.ErrorResult(fmt.Errorf("webfetch: build request: %w", err)), nil
 	}
+	req.Header.Set("User-Agent", webFetchUserAgent)
+	req.Header.Set("Accept", webFetchAccept)
+	req.Header.Set("Accept-Language", "en-US,en;q=0.9")
 	resp, err := httpClient.Do(req)
 	if err != nil {
 		if runCtx.Err() != nil || errors.Is(err, context.DeadlineExceeded) || errors.Is(err, context.Canceled) {
@@ -355,35 +356,20 @@ func isPublicWebFetchIP(addr netip.Addr) bool {
 	return true
 }
 
-func newWebFetchClient(timeout time.Duration, policy *webFetchNetworkPolicy) (*surf.Client, *stdhttp.Client, error) {
-	if policy == nil {
-		return nil, nil, fmt.Errorf("webfetch: network policy is unavailable")
+// newWebFetchClient builds a one-request client. Every connection goes through
+// the policy's checked dialer, environment proxies are never consulted, and
+// certificates are verified with the standard defaults.
+func newWebFetchClient(timeout time.Duration, policy *webFetchNetworkPolicy) *stdhttp.Client {
+	return &stdhttp.Client{
+		Timeout:       timeout,
+		CheckRedirect: policy.checkRedirect,
+		Transport: &stdhttp.Transport{
+			Proxy:                  nil,
+			DialContext:            policy.safeDialContext,
+			ForceAttemptHTTP2:      true, // A custom dialer otherwise disables HTTP/2.
+			MaxResponseHeaderBytes: maxWebFetchHeaderBytes,
+		},
 	}
-	result := surf.NewClient().Builder().
-		Impersonate().MacOS().Chrome().
-		SecureTLS().
-		Timeout(timeout).
-		WebSocketGuard().
-		With(func(client *surf.Client) error {
-			transport, ok := client.GetTransport().(*surfhttp.Transport)
-			if !ok {
-				return fmt.Errorf("webfetch: unsupported Surf transport %T", client.GetTransport())
-			}
-			// Apply these before Surf wraps/clones the transport for Chrome TLS so
-			// every HTTP/1 and HTTP/2 connection uses the same protected dialer.
-			transport.Proxy = nil
-			transport.DialContext = policy.safeDialContext
-			return nil
-		}, math.MaxInt-2).
-		Build()
-	if result.IsErr() {
-		return nil, nil, fmt.Errorf("webfetch: build Surf client: %w", result.Err())
-	}
-	client := result.Ok()
-	standard := client.Std()
-	standard.Timeout = timeout
-	standard.CheckRedirect = policy.checkRedirect
-	return client, standard, nil
 }
 
 func readBoundedWebBody(ctx context.Context, reader io.Reader, maxBytes int) ([]byte, bool, error) {

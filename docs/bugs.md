@@ -9,6 +9,15 @@
 - **Resolution:** Preferences chosen explicitly at startup are tracked separately and win over saved ones until that preference is changed at runtime. They are not written to the conversation by resuming it. Choosing a model and level now saves the level too.
 - **Verification:** `TestSessionReasoningThinkingRestoresAfterAppRestart` reopens a `high` conversation with an explicit `off`, then without a flag, then after a model-and-level choice.
 
+## BUG-273: Source builds fail because the `enetx` modules were deleted
+
+- **Status:** Resolved — verified with an empty module cache and the default Go proxy.
+- **Severity:** High
+- **Surface:** Every package that links `webfetch`, including `cmd/snow` and `pkg/snowsdk`.
+- **Evidence:** `github.com/enetx/http`, `http2`, and `http3` return 404 from GitHub and from `proxy.golang.org`, so any build without a warm module cache stops at `repository not found`.
+- **Resolution:** `webfetch` uses the standard `net/http` client with the same checked dialer, redirect policy, TLS verification, and bounds. Browser impersonation is gone.
+- **Verification:** All packages and tests of both Go modules resolve from an empty module cache; `go test ./internal/tools/builtin` covers the transport, certificate rejection, redirects, and bounds.
+
 ## BUG-272: Scrolling the Web composer's suggestion popup snaps back to the selected row
 
 - **Status:** Resolved — verified in a headless browser against the running manager.

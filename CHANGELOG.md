@@ -36,6 +36,8 @@ also include the generated GitHub comparison for the tagged commit.
 
 ### Fixed
 
+- Source builds work again on machines without a warm module cache: Snow no
+  longer depends on the deleted `github.com/enetx` modules.
 - Response preferences (thinking level, Plan-mode thinking, reasoning summary,
   text verbosity) are now saved with the conversation and restored when it is
   reopened, so the Web composer's **Thinking** choice no longer resets after
@@ -148,7 +150,14 @@ also include the generated GitHub comparison for the tagged commit.
 - A trusted workspace's start panel folds its privilege disclosure under
   "What starting does", keeping the phone layout compact; an untrusted
   workspace still shows it in full next to the trust checkbox.
-- Require Go 1.27.3 and `golang.org/x/net` v0.60.0, which carry the fixes for
+- `webfetch` uses Go's standard HTTP client instead of the Surf browser-
+  impersonation library, whose upstream modules were deleted. Address, redirect,
+  TLS, time, and size protections are unchanged, but requests no longer look like
+  Chrome, so sites that admit only real browsers may refuse them.
+- Update `golang.org/x/net` to v0.65.0 for the HTML parsing advisories
+  GO-2026-6860 and GO-2026-6866, and `github.com/klauspost/compress` to v1.20.2
+  for GO-2026-6865.
+- Require Go 1.27.5, which carries the fixes for
   the standard-library `net/http`, `html/template`, `crypto/tls`, `crypto/x509`,
   `mime/multipart`, and `os` advisories that `govulncheck` reported against the
   1.27rc3 toolchain. Source builds now need the patched toolchain.

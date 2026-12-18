@@ -67,8 +67,9 @@ construction waits for the first non-empty routing search. An explicit SDK/CLI
 tool allowlist that excludes every deferred tool retains the original
 direct-only/no-router path.
 
-The tool performs a static GET with Surf v1.0.203's Chrome 150 profile; it does
-not execute JavaScript. It converts HTML to Markdown, passes textual formats
+The tool performs a static GET with Go's standard HTTP client and identifies
+itself as `snow-webfetch`; it does not imitate a browser or execute JavaScript,
+so sites that admit only real browsers may refuse it. It converts HTML to Markdown, passes textual formats
 through as UTF-8, and rejects binary content. It is `RiskNet`, so ask mode
 prompts at execution and deny mode filters it before schema exposure.
 

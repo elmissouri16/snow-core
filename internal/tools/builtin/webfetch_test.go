@@ -16,7 +16,6 @@ import (
 	"unicode/utf8"
 
 	"github.com/elmissouri16/snow-core/pkg/protocol"
-	surfhttp "github.com/enetx/http"
 )
 
 func testWebFetch() *WebFetch {
@@ -56,37 +55,38 @@ func TestWebFetchSchemaIsDeferredNetworkTool(t *testing.T) {
 	}
 }
 
-func TestWebFetchClientUsesSecureChrome150AndProtectedTransport(t *testing.T) {
-	policy := newPublicWebFetchPolicy()
-	client, standard, err := newWebFetchClient(time.Second, policy)
-	if err != nil {
-		t.Fatal(err)
-	}
-	defer client.Close()
-	if client.GetTLSConfig().InsecureSkipVerify {
-		t.Fatal("Surf certificate verification is disabled")
-	}
-	transport, ok := client.GetTransport().(*surfhttp.Transport)
+func TestWebFetchClientUsesProtectedTransportAndVerifiesTLS(t *testing.T) {
+	client := newWebFetchClient(time.Second, newPublicWebFetchPolicy())
+	transport, ok := client.Transport.(*http.Transport)
 	if !ok {
-		t.Fatalf("transport = %T", client.GetTransport())
+		t.Fatalf("transport = %T", client.Transport)
 	}
 	if transport.Proxy != nil || transport.DialContext == nil {
 		t.Fatalf("protected transport not installed: proxy_set=%v dial_set=%v", transport.Proxy != nil, transport.DialContext != nil)
 	}
-	if standard.CheckRedirect == nil || standard.Timeout != time.Second {
-		t.Fatalf("standard client = %+v", standard)
+	if client.CheckRedirect == nil || client.Timeout != time.Second {
+		t.Fatalf("client = %+v", client)
+	}
+
+	server := httptest.NewTLSServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		_, _ = w.Write([]byte("must not be read"))
+	}))
+	defer server.Close()
+	output, isError := runWebFetch(t, testWebFetch(), server.URL)
+	if !isError || !strings.Contains(output, "certificate") {
+		t.Fatalf("untrusted certificate accepted: error=%v output=%s", isError, output)
 	}
 }
 
-func TestWebFetchHTMLToMarkdownChromeHeadersAndFinalURL(t *testing.T) {
-	var sawChrome atomic.Bool
+func TestWebFetchHTMLToMarkdownHeadersAndFinalURL(t *testing.T) {
+	var sawHeaders atomic.Bool
 	mux := http.NewServeMux()
 	mux.HandleFunc("/start", func(w http.ResponseWriter, r *http.Request) {
 		http.Redirect(w, r, "/docs/page", http.StatusFound)
 	})
 	mux.HandleFunc("/docs/page", func(w http.ResponseWriter, r *http.Request) {
-		if strings.Contains(r.UserAgent(), "Chrome/150.0.0.0") && strings.Contains(r.Header.Get("Sec-Ch-Ua"), `v="150"`) {
-			sawChrome.Store(true)
+		if r.UserAgent() == webFetchUserAgent && r.Header.Get("Accept") == webFetchAccept {
+			sawHeaders.Store(true)
 		}
 		w.Header().Set("Content-Type", "text/html; charset=windows-1252")
 		_, _ = w.Write([]byte("<html><head><title>Ignored</title></head><body><h1>Caf\xe9</h1><a href=\"../next\">Next</a><script>ignore me</script></body></html>"))
@@ -108,8 +108,8 @@ func TestWebFetchHTMLToMarkdownChromeHeadersAndFinalURL(t *testing.T) {
 			t.Fatalf("output missing %q: %s", want, output)
 		}
 	}
-	if strings.Contains(output, "ignore me") || !sawChrome.Load() {
-		t.Fatalf("script leaked or Chrome 150 headers missing: chrome=%v output=%s", sawChrome.Load(), output)
+	if strings.Contains(output, "ignore me") || !sawHeaders.Load() {
+		t.Fatalf("script leaked or request headers missing: headers=%v output=%s", sawHeaders.Load(), output)
 	}
 }
 

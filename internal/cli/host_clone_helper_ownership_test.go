@@ -47,10 +47,23 @@ func fictionalHostFDStateAt(fd uintptr) fictionalHostFDState {
 // and finalizers after rejection rather than immediately exiting and hiding a
 // close of somebody else's descriptor. No network listener/connection is used.
 func fictionalHostDescriptorProbe() int {
-	read, write, err := os.Pipe()
-	if err != nil {
+	// Keep the probe's own pipe above fd4. Otherwise its read end can fill a
+	// missing fd4 and become exactly the lifetime pipe the helper may own.
+	var pipe [2]int
+	if unix.Pipe(pipe[:]) != nil {
 		return 90
 	}
+	low := pipe
+	for i, fd := range low {
+		high, err := unix.FcntlInt(uintptr(fd), unix.F_DUPFD_CLOEXEC, 5)
+		if err != nil || unix.SetNonblock(high, true) != nil {
+			return 90
+		}
+		pipe[i] = high
+	}
+	_ = unix.Close(low[0])
+	_ = unix.Close(low[1])
+	read, write := os.NewFile(uintptr(pipe[0]), "probe-read"), os.NewFile(uintptr(pipe[1]), "probe-write")
 	defer read.Close()
 	defer write.Close()
 	poll := func() bool {

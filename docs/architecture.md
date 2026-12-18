@@ -656,7 +656,7 @@ tool-call round trips through the real agent loop.
 | `search_tools` | Find deferred tools by capability | read | Always-loaded recovery schema; returns top matching schemas |
 | `session_search` | Search prior same-project sessions | read | Disposable SQLite FTS5 corpus over names, user/assistant text, and summaries |
 | `session_reference` | Import a bounded snapshot of a prior branch | read | At most three tip-pinned, untrusted snapshots per branch |
-| `webfetch` | Fetch a public HTTP(S) resource | network | Deferred schema; Surf Chrome 150; secure TLS; HTML to Markdown; SSRF, timeout, redirect, media-type, and output bounds |
+| `webfetch` | Fetch a public HTTP(S) resource | network | Deferred schema; standard `net/http` client; verified TLS; HTML to Markdown; SSRF, timeout, redirect, media-type, and output bounds |
 | `snow_plugin_docs` | Create/update plugin references and inspect available JavaScript plugins | read | Deferred schema; offline API/guide/example resources; bounded pagination; safe saved/loaded metadata without config values or package execution |
 
 `grep`, `glob`, `ask_user`, `update_plan`, `search_tools`, and session-history
@@ -782,9 +782,9 @@ tradeoffs auditable rather than contractual:
   keyed by content generation, scroll, dimensions, and exact frame input; live
   changes still render normally.
 - The stripped binary is 66,229,922 bytes (20,728,353 bytes at gzip `-9`),
-  168,848 bytes / 0.26% above the 66,061,074-byte baseline. Surf and Bleve remain
-  the dominant linked binary-size hotspots; this work keeps them for behavior
-  compatibility and removes their eager recurring work instead.
+  168,848 bytes / 0.26% above the 66,061,074-byte baseline. At that
+  measurement Surf and Bleve were the dominant linked binary-size hotspots; Surf
+  has since been removed, and Bleve stays without eager recurring work.
 - At 1,000 tools, steady-state router samples were 1.93–1.94 ms / about 42 KB /
   422 allocations for global search and 4.62–5.01 ms / about 279 KB / 3,555–3,557
   allocations for namespace-first search. Index construction is lazy,
