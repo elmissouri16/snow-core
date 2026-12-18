@@ -329,6 +329,7 @@ func (a *Agent) SetThinking(level protocol.ThinkingLevel) error {
 		a.opts.Thinking = previous
 		return err
 	}
+	a.opts.ExplicitSettings.Thinking = ""
 	return nil
 }
 
@@ -359,6 +360,7 @@ func (a *Agent) SetReasoningSummary(summary protocol.ReasoningSummary) error {
 		a.mu.Unlock()
 		return err
 	}
+	a.opts.ExplicitSettings.ReasoningSummary = ""
 	a.mu.Unlock()
 	return nil
 }
@@ -390,6 +392,7 @@ func (a *Agent) SetTextVerbosity(verbosity protocol.TextVerbosity) error {
 		a.mu.Unlock()
 		return err
 	}
+	a.opts.ExplicitSettings.TextVerbosity = ""
 	a.mu.Unlock()
 	return nil
 }
@@ -589,9 +592,17 @@ func (a *Agent) SetProviderModelThinking(p provider.Provider, m protocol.Model, 
 		unlock()
 		return errors.New("agent: cannot change provider, model, and thinking while running")
 	}
+	previous := a.opts.Thinking
+	a.opts.Thinking = parsed
+	if err := a.persistThreadSettingsLocked(); err != nil {
+		a.opts.Thinking = previous
+		a.mu.Unlock()
+		unlock()
+		return err
+	}
 	a.opts.Provider = p
 	a.model = m
-	a.opts.Thinking = parsed
+	a.opts.ExplicitSettings.Thinking = ""
 	a.latestContextTokens = 0
 	a.latestRequestEstimate = 0
 	a.latestContextReport = nil
@@ -904,8 +915,9 @@ func (a *Agent) persistThreadSettingsLocked() error {
 }
 
 // restoreThreadSettingsLocked applies a session's saved preferences over the
-// startup defaults. Levels the current model does not support are skipped so
-// a saved choice never produces an unsupported request. Call with mu held.
+// startup defaults, except those the caller chose explicitly for this run.
+// Levels the current model does not support are skipped so a saved choice never
+// produces an unsupported request. Call with mu held.
 func (a *Agent) restoreThreadSettingsLocked(st session.Store) error {
 	store, ok := st.(session.ThreadSettingsStore)
 	if !ok {
@@ -915,17 +927,18 @@ func (a *Agent) restoreThreadSettingsLocked(st session.Store) error {
 	if err != nil || !found {
 		return err
 	}
-	if saved.Thinking != "" && a.model.SupportsThinkingLevel(saved.Thinking) {
+	explicit := a.opts.ExplicitSettings
+	if explicit.Thinking == "" && saved.Thinking != "" && a.model.SupportsThinkingLevel(saved.Thinking) {
 		a.opts.Thinking = protocol.NormalizeThinkingLevel(saved.Thinking)
 	}
-	if saved.PlanThinking != "" && a.model.SupportsThinkingLevel(saved.PlanThinking) {
+	if explicit.PlanThinking == "" && saved.PlanThinking != "" && a.model.SupportsThinkingLevel(saved.PlanThinking) {
 		level := protocol.NormalizeThinkingLevel(saved.PlanThinking)
 		a.opts.PlanThinking = &level
 	}
-	if saved.ReasoningSummary != "" {
+	if explicit.ReasoningSummary == "" && saved.ReasoningSummary != "" {
 		a.opts.ReasoningSummary = protocol.NormalizeReasoningSummary(saved.ReasoningSummary)
 	}
-	if saved.TextVerbosity != "" {
+	if explicit.TextVerbosity == "" && saved.TextVerbosity != "" {
 		a.opts.TextVerbosity = protocol.NormalizeTextVerbosity(saved.TextVerbosity)
 	}
 	return nil

@@ -665,6 +665,19 @@ func New(ctx context.Context, opts Options) (result *App, retErr error) {
 	if opts.CollaborationMode == "" && opts.SessionPath != "" {
 		initialMode = "" // restore the persisted active-branch mode
 	}
+	var explicitSettings session.ThreadSettings
+	if opts.Thinking != "" {
+		explicitSettings.Thinking = thinking
+	}
+	if opts.PlanModeReasoningEffort != "" && planThinking != nil {
+		explicitSettings.PlanThinking = *planThinking
+	}
+	if opts.ReasoningSummary != "" {
+		explicitSettings.ReasoningSummary = reasoningSummary
+	}
+	if opts.TextVerbosity != "" {
+		explicitSettings.TextVerbosity = textVerbosity
+	}
 	pluginHooks := &appPluginHooks{manager: manager}
 	ag, err = agent.New(agent.Options{
 		ManagedExplicitGoals: opts.ManagedExplicitGoals,
@@ -692,11 +705,12 @@ func New(ctx context.Context, opts Options) (result *App, retErr error) {
 			}
 			return nil
 		},
-		PlanThinking: planThinking,
-		Goal:         goalController,
-		SkillNames:   skillNames,
-		Artifacts:    artifactStore,
-		Retry:        agentRetryOptions(cfg.Retry),
+		PlanThinking:     planThinking,
+		ExplicitSettings: explicitSettings,
+		Goal:             goalController,
+		SkillNames:       skillNames,
+		Artifacts:        artifactStore,
+		Retry:            agentRetryOptions(cfg.Retry),
 		Compaction: agent.CompactionOptions{RetainTokens: cfg.Compaction.RetainTokens, MinRetainedTurns: cfg.Compaction.MinRetainedTurns,
 			SummaryMaxTokens: cfg.Compaction.SummaryMaxTokens, Fallback: cfg.Compaction.Fallback, Guidance: cfg.Compaction.Guidance,
 			AutoThresholdPercent: cfg.Compaction.AutoThresholdPercent, ToolHistoryBudgetPercent: cfg.Compaction.ToolHistoryBudgetPercent,

@@ -113,7 +113,11 @@ type Options struct {
 	// PlanThinking overrides reasoning effort while in Plan mode. Nil uses
 	// Medium when advertised, otherwise the configured effort/Off.
 	PlanThinking *protocol.ThinkingLevel
-	Goal         *goalpkg.Controller
+	// ExplicitSettings names the preferences the caller chose for this run, such
+	// as a command-line flag. They win over values saved with a session until the
+	// preference is changed at runtime. Empty fields defer to the session.
+	ExplicitSettings session.ThreadSettings
+	Goal             *goalpkg.Controller
 	// Identity attributes permission and host-interaction requests for child
 	// agents. Root leaves it nil for backward-compatible events.
 	Identity *protocol.AgentRef

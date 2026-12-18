@@ -107,6 +107,18 @@ func (a *Agent) SetSessionReasoningAdmitted(p protocol.RPCSessionReasoningSetPar
 		a.opts.Thinking, a.opts.PlanThinking, a.opts.ReasoningSummary, a.opts.TextVerbosity = previousOpts.Thinking, previousOpts.PlanThinking, previousOpts.ReasoningSummary, previousOpts.TextVerbosity
 		return protocol.RPCSessionReasoning{}, err
 	}
+	switch p.Field {
+	case "thinking":
+		if a.mode == protocol.ModePlan {
+			a.opts.ExplicitSettings.PlanThinking = ""
+		} else {
+			a.opts.ExplicitSettings.Thinking = ""
+		}
+	case "reasoning_summary":
+		a.opts.ExplicitSettings.ReasoningSummary = ""
+	case "text_verbosity":
+		a.opts.ExplicitSettings.TextVerbosity = ""
+	}
 	a.latestContextTokens = 0
 	a.latestRequestEstimate = 0
 	a.latestContextReport = nil

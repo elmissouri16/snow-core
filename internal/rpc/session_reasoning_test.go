@@ -78,14 +78,14 @@ func TestSessionReasoningThinkingRestoresAfterAppRestart(t *testing.T) {
 		t.Fatal(err)
 	}
 	cwd := t.TempDir()
-	open := func() *app.App {
-		a, err := app.New(t.Context(), app.Options{Provider: "openai-compatible", ConfigPath: configPath, Permission: "deny", NoPlugins: true, NoMCP: true, NoSkills: true, CWD: cwd})
+	open := func(sessionPath, thinking string) *app.App {
+		a, err := app.New(t.Context(), app.Options{SessionPath: sessionPath, Thinking: thinking, Provider: "openai-compatible", ConfigPath: configPath, Permission: "deny", NoPlugins: true, NoMCP: true, NoSkills: true, CWD: cwd})
 		if err != nil {
 			t.Fatal(err)
 		}
 		return a
 	}
-	first := open()
+	first := open("", "")
 	var output bytes.Buffer
 	server := New(t.Context(), first, strings.NewReader(""), &output)
 	before, err := first.SessionReasoning(t.Context(), protocol.RPCSessionReasoningGetParams{SessionID: first.Session.ID()})
@@ -114,13 +114,13 @@ func TestSessionReasoningThinkingRestoresAfterAppRestart(t *testing.T) {
 	if err := first.Session.Append(session.Entry{Type: session.EntryMessage, ID: message.ID, Message: &message}); err != nil {
 		t.Fatal(err)
 	}
-	sessionID := first.Session.ID()
+	sessionID, sessionPath := first.Session.ID(), first.Session.Path()
 	if err := first.Close(); err != nil {
 		t.Fatal(err)
 	}
 
-	second := open()
-	defer second.Close()
+	second := open("", "")
+	t.Cleanup(func() { _ = second.Close() })
 	if second.Agent.Thinking() != protocol.ThinkingOff {
 		t.Fatalf("restart did not begin from host default thinking: %q", second.Agent.Thinking())
 	}
@@ -136,5 +136,34 @@ func TestSessionReasoningThinkingRestoresAfterAppRestart(t *testing.T) {
 	}
 	if second.Session.ID() != sessionID || second.Agent.Thinking() != protocol.ThinkingHigh {
 		t.Fatalf("reopened session=%q thinking=%q", second.Session.ID(), second.Agent.Thinking())
+	}
+	if err := second.Close(); err != nil {
+		t.Fatal(err)
+	}
+
+	// An explicit startup level wins for its run without replacing the saved one.
+	flagged := open(sessionPath, "off")
+	if got := flagged.Agent.Thinking(); got != protocol.ThinkingOff {
+		t.Fatalf("explicit thinking lost to the saved level: %q", got)
+	}
+	if err := flagged.Close(); err != nil {
+		t.Fatal(err)
+	}
+	plain := open(sessionPath, "")
+	if got := plain.Agent.Thinking(); got != protocol.ThinkingHigh {
+		t.Fatalf("saved thinking after an explicit run = %q", got)
+	}
+
+	// A level chosen together with a model is saved like any other choice.
+	if err := plain.SetProviderModelThinkingContext(t.Context(), "openai-compatible", plain.Agent.Model(), protocol.ThinkingOff); err != nil {
+		t.Fatal(err)
+	}
+	if err := plain.Close(); err != nil {
+		t.Fatal(err)
+	}
+	picked := open(sessionPath, "")
+	defer picked.Close()
+	if got := picked.Agent.Thinking(); got != protocol.ThinkingOff {
+		t.Fatalf("thinking after a model choice = %q", got)
 	}
 }

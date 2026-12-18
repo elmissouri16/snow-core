@@ -39,7 +39,8 @@ also include the generated GitHub comparison for the tagged commit.
 - Response preferences (thinking level, Plan-mode thinking, reasoning summary,
   text verbosity) are now saved with the conversation and restored when it is
   reopened, so the Web composer's **Thinking** choice no longer resets after
-  the worker or manager restarts. Sessions migrate to schema version 13.
+  the worker or manager restarts. An explicit flag such as `--thinking` still
+  wins for its run. Sessions migrate to schema version 13.
 - Lazily loaded Web pages (Activity, Organize workspaces) no longer report
   themselves ready while only their loading placeholder is on screen; the
   readiness marker now commits together with the page content.

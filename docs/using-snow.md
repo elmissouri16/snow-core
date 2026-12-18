@@ -1377,7 +1377,7 @@ manager has been updated.
 | `-p, --prompt TEXT` | Run a prompt outside the TUI |
 | `--provider ID` | Select a provider or named compatible profile |
 | `--model ID` | Override the configured model |
-| `--thinking LEVEL` | Select a supported reasoning effort |
+| `--thinking LEVEL` | Select a supported reasoning effort; wins over the level saved with a resumed conversation for this run |
 | `--collaboration-mode MODE` | Start in `default` or `plan` |
 | `--permission MODE` | Select `ask`, `allow`, or `deny` |
 | `--tools LIST` | Restrict built-in tools to a comma-separated list |

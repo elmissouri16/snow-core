@@ -1,5 +1,14 @@
 # Known bugs
 
+## BUG-274: A saved thinking level overrides newer explicit choices
+
+- **Status:** Resolved — verified with an app restart regression.
+- **Severity:** Medium
+- **Surface:** Resuming a conversation with saved response preferences (`internal/agent/configuration.go`); never released.
+- **Evidence:** Restoring a conversation's saved preferences replaced the startup values unconditionally, so `--thinking off` on a conversation saved at `high` ran at `high`. Choosing a level together with a model did not save it, so reopening also brought back the older level.
+- **Resolution:** Preferences chosen explicitly at startup are tracked separately and win over saved ones until that preference is changed at runtime. They are not written to the conversation by resuming it. Choosing a model and level now saves the level too.
+- **Verification:** `TestSessionReasoningThinkingRestoresAfterAppRestart` reopens a `high` conversation with an explicit `off`, then without a flag, then after a model-and-level choice.
+
 ## BUG-272: Scrolling the Web composer's suggestion popup snaps back to the selected row
 
 - **Status:** Resolved — verified in a headless browser against the running manager.
