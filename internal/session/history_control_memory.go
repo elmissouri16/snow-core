@@ -79,6 +79,9 @@ func (s *MemoryStore) ForkHistoryBranch(ctx context.Context, p protocol.RPCManag
 	}
 	s.branches[branch.ID] = branch
 	s.threadModes[branch.ID] = snapshot.Mode
+	if settings, ok := s.threadSettings[p.TargetBranchID]; ok {
+		s.threadSettings[branch.ID] = settings
+	}
 	if goal := s.threadGoals[p.TargetBranchID]; goal != nil {
 		copy := goal.Clone()
 		copy.BranchID = branch.ID

@@ -10,7 +10,7 @@
     {
       "source": "docs/goals.md",
       "resource": "docs/goals.md",
-      "sha256": "ae0b5dd72205fcbda7647354f1e57d18d9611bf993fa68c15ce35f3e73e8d778"
+      "sha256": "fb0e99ba0708910f1b800fc19fe81dca3f22bdce68bd33f5b359739d3e10f898"
     },
     {
       "source": "docs/plan-mode.md",
@@ -35,7 +35,7 @@
     {
       "source": "docs/rpc.md",
       "resource": "docs/rpc.md",
-      "sha256": "441205e7b69c998a84aa0203ef51d29cde06b6859319ccc78fd94318c5074312"
+      "sha256": "67da903c3b46b505194aec10e9d124b7bd15984c19dc292c6ac754877a003cb0"
     },
     {
       "source": "docs/sdk-reference.md",
@@ -50,7 +50,7 @@
     {
       "source": "docs/security.md",
       "resource": "docs/security.md",
-      "sha256": "8cbb263662ddbcf160395417751325eb62a36226273d198a86305552863be9b8"
+      "sha256": "83bfbf037a408f71e3478125557b0eb98feb8165a315d9ced9fedb914ac91d24"
     },
     {
       "source": "docs/sessions.md",
@@ -60,7 +60,7 @@
     {
       "source": "docs/skills.md",
       "resource": "docs/skills.md",
-      "sha256": "822c6fe8423fb31d33d419db56132105e88e6ae7522f2b1ce24d88baf49710b9"
+      "sha256": "b65948123d7be1876d4a74475d0fd7ab25b20fdc87b62b371baaa1a735353660"
     },
     {
       "source": "docs/subagents.md",

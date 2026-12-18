@@ -9,6 +9,7 @@
   const reuseDrafts = new Map(); // Original drafts retained while editing a message copy.
   const drafts = new Map(); // Tab memory only; never place prompts in URLs or localStorage.
   let navReturn, folderRequest, folderState, live, pollTimer;
+  let folderTarget = null;
   let navRestore = true, sidebarCollapsed = false;
   let pageAway = false, homeNavigationForm;
   const composingWorkspaceDrafts = new WeakSet();
@@ -1483,13 +1484,21 @@
     else if (button.matches("#theme-toggle")) setTheme(root.dataset.theme === "dark" ? "light" : "dark");
     else if (button.matches("[data-nav-toggle]")) requestNav(true);
     else if (button.matches("[data-nav-close]")) requestNav(false);
-    else if (button.matches("[data-folder-open]")) { folderState = null; window.SnowWorkspace?.updateFolder({folders: [], path: "", parent: "", hasMore: false, canSelect: false, busy: false, error: "", status: ""}); openDialog($("#folder-picker"), button); browseFolders($("#project-path")?.value.trim() || $("#add-project-form")?.dataset.projectsDir || ""); }
+    else if (button.matches("[data-folder-open]")) {
+      // A picker launcher may name the plain input it fills; Add workspace keeps the React draft.
+      folderTarget = button.dataset.folderTarget ? $(button.dataset.folderTarget) : null;
+      folderState = null; window.SnowWorkspace?.updateFolder({folders: [], path: "", parent: "", hasMore: false, canSelect: false, busy: false, error: "", status: ""}); openDialog($("#folder-picker"), button);
+      browseFolders((folderTarget || $("#project-path"))?.value.trim() || $("#add-project-form")?.dataset.projectsDir || "");
+    }
     else if (button.matches("[data-folder-close]")) closeDialog($("#folder-picker"));
     else if (button.matches("[data-folder-home]")) browseFolders();
     else if (button.matches("[data-folder-up]") && folderState) browseFolders(folderState.parent);
     else if (button.matches("[data-folder-path]")) browseFolders(button.dataset.folderPath);
     else if (button.matches("[data-folder-more]") && folderState) browseFolders(folderState.path, folderState.next_offset, true);
-    else if (button.matches("[data-folder-select]") && folderState) { window.SnowWorkspace?.setProjectPath(folderState.path); closeDialog($("#folder-picker")); $("#project-path").focus(); }
+    else if (button.matches("[data-folder-select]") && folderState) {
+      if (folderTarget?.isConnected) { folderTarget.value = folderState.path; folderTarget.dispatchEvent(new Event("input", {bubbles: true})); closeDialog($("#folder-picker")); folderTarget.focus(); }
+      else { window.SnowWorkspace?.setProjectPath(folderState.path); closeDialog($("#folder-picker")); $("#project-path")?.focus(); }
+    }
     else if (button.matches("[data-canvas-open]")) { window.SnowCanvas?.show(); }
     else if (button.matches("[data-inspector-toggle]")) {
       const panel = $("#project-inspector"); if (panel) setInspector(panel.hidden);

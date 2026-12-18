@@ -10,7 +10,7 @@ const defaults = (scope = 'global', project = '', revision = 'revision-fixture-1
   scope, project_id: project, revision, applies_to: 'future_runtime', availability: 'not_network_verified',
   [scope]: {
     provider_model: {explicit: null, effective: {provider: 'openai-compatible', model: 'fixture-model'}, source: 'builtin'},
-    thinking: {explicit: null, effective: 'off', source: 'builtin'},
+    thinking: scope === 'global' ? {explicit: 'low', effective: 'low', source: 'global'} : {explicit: null, effective: 'off', source: 'builtin'},
     ...(scope === 'global' ? {reasoning_summary: {explicit: null, effective: 'off', source: 'builtin'}, text_verbosity: {explicit: null, effective: 'medium', source: 'builtin'}} : {}),
   },
 });
@@ -92,14 +92,13 @@ export async function settingsChecks(t) {
   await report('Host defaults exact conditional bodies, stable draft controls, conflict consumes write grant', async () => {
     await open(); await load();
     assert(requests('/settings/host', 'GET').length === 1 && requests('/settings/host')[0].query === '?scope=global', 'Explicit global read uses exact scope URL');
-    await evaluate('window.keptOperation=document.querySelector(".host-default-row select");void 0');
-    await change('.host-default-row:nth-child(1) select', 'set');
+    await evaluate('window.keptControl=document.querySelector(".host-default-row select");void 0');
     await type('.host-default-row:nth-child(1) input:nth-of-type(1)', 'openai-compatible');
-    // Inputs live inside labels; select the second input by row-local collection.
     await evaluate('document.querySelectorAll(".host-default-row")[0].querySelectorAll("input")[1].focus();document.querySelectorAll(".host-default-row")[0].querySelectorAll("input")[1].select()');
     await t.send('Input.insertText', {text: 'changed-fixture-model'});
-    await change('.host-default-row:nth-child(2) select', 'reset');
-    assert(await evaluate('keptOperation===document.querySelector(".host-default-row select")'), 'React edits preserve operation-control identity');
+    // Clearing an explicit value is the reset; the backend never sees an operation picker.
+    await change('.host-default-row:nth-child(2) select', '');
+    assert(await evaluate('keptControl===document.querySelector(".host-default-row select")'), 'React edits preserve control identity');
     state.settingsNext.push({path: '/settings/host', method: 'POST', status: 409});
     await click('[data-host-save]'); await until(() => requests('/settings/host', 'POST').length === 1, 'Host conditional save');
     await wait('document.querySelector("[data-host-status]").textContent.includes("could not be confirmed")');
@@ -110,8 +109,7 @@ export async function settingsChecks(t) {
     await change('[data-host-scope]', 'project'); await change('[data-host-project]', projectID); await load();
     assert(requests('/settings/host', 'GET').at(-1).query === `?scope=project&project=${projectID}`, 'Project read includes exact registered identity');
     assert(await evaluate('document.querySelectorAll(".host-default-row").length===2'), 'Project scope excludes unsupported global-only fields');
-    await change('.host-default-row:nth-child(2) select', 'set');
-    await change('.host-default-row:nth-child(2) label:last-child select', 'high');
+    await change('.host-default-row:nth-child(2) select', 'high');
     await click('[data-host-save]'); await until(() => requests('/settings/host', 'POST').length === 2, 'Project settings POST');
     await wait('document.querySelector("[data-host-status]").textContent.startsWith("Saved")');
     assert(JSON.stringify(requests('/settings/host', 'POST')[1].fields) === JSON.stringify({csrf, scope: 'project', expected_revision: 'revision-fixture-1', project: projectID, thinking_op: 'set', thinking: 'high'}), 'Project mutation contains only supported edited field and exact revision');

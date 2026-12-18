@@ -7,6 +7,7 @@ export type Scope = "global" | "project";
 export type StringField = keyof typeof choices;
 export type FieldName = "provider_model" | StringField;
 export type Operation = "unchanged" | "set" | "reset";
+/** A draft holds the explicit value only; empty means "inherit". */
 export interface Target { scope: Scope; project: string }
 export interface ProviderModel { provider: string; model: string }
 export interface DefaultValue<T> { explicit: T | null; effective: T; source: "builtin" | "global" | "project" }
@@ -18,8 +19,8 @@ export interface DefaultsGroup {
 }
 export interface LoadedDefaults extends Target { revision: string; group: DefaultsGroup }
 export type DraftRow =
-  | {name: "provider_model"; op: Operation; value: ProviderModel; saved: DefaultValue<ProviderModel>}
-  | {name: StringField; op: Operation; value: string; saved: DefaultValue<string>};
+  | {name: "provider_model"; value: ProviderModel; saved: DefaultValue<ProviderModel>}
+  | {name: StringField; value: string; saved: DefaultValue<string>};
 export interface ProviderStatus { provider_id: string; state: "configured" | "expired" | "unavailable"; reason: string; checked_locally: true }
 
 function record(value: unknown): value is Record<string, unknown> {
@@ -58,23 +59,34 @@ export function parseDefaults(data: unknown, target: Target): LoadedDefaults {
 export function draftRows(loaded: LoadedDefaults): DraftRow[] {
   return fieldNames(loaded.scope).map(name => {
     if (name === "provider_model") {
-      const saved = loaded.group.provider_model, current = saved.explicit ?? saved.effective;
-      return {name, op: "unchanged", saved, value: {provider: current.provider || saved.effective.provider, model: current.model}};
+      const saved = loaded.group.provider_model;
+      return {name, saved, value: {provider: saved.explicit?.provider ?? "", model: saved.explicit?.model ?? ""}};
     }
     const saved = loaded.group[name];
     if (!saved) throw new Error("Missing host defaults field");
-    return {name, op: "unchanged", saved, value: saved.explicit ?? saved.effective};
+    return {name, saved, value: saved.explicit ?? ""};
   });
+}
+/** Derives the write from the draft: cleared → reset, changed → set, otherwise nothing. */
+export function rowOperation(row: DraftRow): Operation {
+  if (row.name === "provider_model") {
+    const {provider, model} = row.value, explicit = row.saved.explicit;
+    if (provider === "" && model === "") return explicit === null ? "unchanged" : "reset";
+    return explicit !== null && explicit.provider === provider && explicit.model === model ? "unchanged" : "set";
+  }
+  if (row.value === "") return row.saved.explicit === null ? "unchanged" : "reset";
+  return row.saved.explicit === row.value ? "unchanged" : "set";
 }
 export function saveBody(csrf: string, loaded: LoadedDefaults, rows: DraftRow[]): URLSearchParams | null {
   const body = new URLSearchParams({csrf, scope: loaded.scope, expected_revision: loaded.revision});
   if (loaded.project) body.set("project", loaded.project);
   let changed = false;
   for (const row of rows) {
-    if (row.op === "unchanged") continue;
+    const op = rowOperation(row);
+    if (op === "unchanged") continue;
     changed = true;
-    body.set(`${row.name}_op`, row.op);
-    if (row.op !== "set") continue;
+    body.set(`${row.name}_op`, op);
+    if (op !== "set") continue;
     if (row.name === "provider_model") {
       body.set("provider", row.value.provider); body.set("model", row.value.model);
     } else body.set(row.name, row.value);

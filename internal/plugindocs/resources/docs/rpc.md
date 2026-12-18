@@ -2143,7 +2143,12 @@ state fields (including explicit empty `tip_id` when applicable), a `field`
 (`thinking`, `reasoning_summary`, or `text_verbosity`), and a `value` advertised
 by the current model. It changes exactly one effective preference. Thinking
 changes the current collaboration mode's override; no host/project defaults,
-conversation history, or new turn is written or started.
+conversation history, or new turn is written or started. The resulting
+preferences (thinking, Plan-mode thinking, reasoning summary, text verbosity)
+are saved as the conversation's branch-scoped settings, beside its
+collaboration mode and without moving the tip, so reopening the session after
+a process restart resumes with them. If that save fails the live change is
+rolled back and the request is rejected.
 
 A stale or invalid operation returns `session_reasoning_rejected`; uncertain
 outcomes return `session_reasoning_outcome_unknown`. Inspect again before a

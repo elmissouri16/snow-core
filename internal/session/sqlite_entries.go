@@ -625,8 +625,8 @@ func (s *SQLiteStore) ForkBranchWithOptions(opts protocol.BranchForkOptions) (pr
 		_ = tx.Rollback()
 		return protocol.SessionBranch{}, fmt.Errorf("session: sqlite fork insert: %w", err)
 	}
-	if _, err := tx.Exec(`INSERT INTO thread_state(branch_id, collaboration_mode)
-		SELECT ?, collaboration_mode FROM thread_state WHERE branch_id = ?`, branchID, sourceID); err != nil {
+	if _, err := tx.Exec(`INSERT INTO thread_state(branch_id, collaboration_mode, settings_json)
+		SELECT ?, collaboration_mode, settings_json FROM thread_state WHERE branch_id = ?`, branchID, sourceID); err != nil {
 		_ = tx.Rollback()
 		return protocol.SessionBranch{}, fmt.Errorf("session: sqlite fork thread state: %w", err)
 	}

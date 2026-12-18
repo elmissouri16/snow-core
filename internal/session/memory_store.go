@@ -141,15 +141,16 @@ func NewMemoryStore(opts Options) *MemoryStore {
 	now := time.Now().UnixMilli()
 	h := Header{Version: SessionVersion, ID: id, CreatedAt: now, CWD: opts.CWD, Name: opts.Name, ParentSessionID: opts.ParentSessionID, ParentBranchID: opts.ParentBranchID, ForkEntryID: opts.ForkEntryID}
 	s := &MemoryStore{
-		id:           id,
-		header:       h,
-		byID:         make(map[string]int),
-		branches:     make(map[string]protocol.SessionBranch),
-		threadModes:  map[string]protocol.CollaborationMode{"main": protocol.ModeDefault},
-		threadGoals:  make(map[string]*protocol.ThreadGoal),
-		goalDeferred: make(map[string]bool),
-		subagents:    make(map[string]SubagentRecord),
-		activeBranch: "main",
+		id:             id,
+		header:         h,
+		byID:           make(map[string]int),
+		branches:       make(map[string]protocol.SessionBranch),
+		threadModes:    map[string]protocol.CollaborationMode{"main": protocol.ModeDefault},
+		threadSettings: make(map[string]ThreadSettings),
+		threadGoals:    make(map[string]*protocol.ThreadGoal),
+		goalDeferred:   make(map[string]bool),
+		subagents:      make(map[string]SubagentRecord),
+		activeBranch:   "main",
 	}
 	root := Entry{Type: EntryMeta, ID: "root", Key: "root", Value: id}
 	s.entries = append(s.entries, root)

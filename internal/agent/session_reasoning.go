@@ -76,6 +76,7 @@ func (a *Agent) SetSessionReasoningAdmitted(p protocol.RPCSessionReasoningSetPar
 	if before.RPCSessionReasoningState != p.Expected {
 		return protocol.RPCSessionReasoning{}, ErrSessionReasoningStale
 	}
+	previousOpts := a.opts
 	switch p.Field {
 	case "thinking":
 		level := protocol.ThinkingLevel(p.Value)
@@ -101,6 +102,10 @@ func (a *Agent) SetSessionReasoningAdmitted(p protocol.RPCSessionReasoningSetPar
 		a.opts.TextVerbosity = value
 	default:
 		return protocol.RPCSessionReasoning{}, ErrSessionReasoningUnsupported
+	}
+	if err := a.persistThreadSettingsLocked(); err != nil {
+		a.opts.Thinking, a.opts.PlanThinking, a.opts.ReasoningSummary, a.opts.TextVerbosity = previousOpts.Thinking, previousOpts.PlanThinking, previousOpts.ReasoningSummary, previousOpts.TextVerbosity
+		return protocol.RPCSessionReasoning{}, err
 	}
 	a.latestContextTokens = 0
 	a.latestRequestEstimate = 0

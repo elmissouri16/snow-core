@@ -36,6 +36,13 @@ also include the generated GitHub comparison for the tagged commit.
 
 ### Fixed
 
+- Response preferences (thinking level, Plan-mode thinking, reasoning summary,
+  text verbosity) are now saved with the conversation and restored when it is
+  reopened, so the Web composer's **Thinking** choice no longer resets after
+  the worker or manager restarts. Sessions migrate to schema version 13.
+- Lazily loaded Web pages (Activity, Organize workspaces) no longer report
+  themselves ready while only their loading placeholder is on screen; the
+  readiness marker now commits together with the page content.
 - A sent Web message now shows its text attachments right away, as
   collapsible files under the typed text. The live transcript projected only
   the typed text, so files attached alongside it did not appear until the
@@ -73,6 +80,14 @@ also include the generated GitHub comparison for the tagged commit.
 
 ### Changed
 
+- Settings in the Web Manager is shorter and plainer. Model defaults are one
+  control per setting (pick a value or leave it on Inherit) instead of an
+  operation picker per row; provider status is a single check; each workspace
+  row carries its own Skills toggle, Forget trust and remove actions; the
+  Projects folder field has a Browse button that opens the host folder picker;
+  and the explanatory paragraphs, CLI instructions and access-boundary notes
+  are gone. The folder picker is now part of the shell, so it works from
+  Settings on any page.
 - Removing a workspace from the Web Manager is one dialog: **Remove
   workspace…** in the workspace menu (and × beside each workspace under
   Settings → Workspaces) confirms in place, closes a live session when you

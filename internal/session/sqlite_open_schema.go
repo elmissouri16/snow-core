@@ -494,7 +494,8 @@ func createSQLiteSchema(db *sql.DB) error {
 		CREATE INDEX IF NOT EXISTS session_branches_active_idx ON session_branches(active);
 		CREATE TABLE IF NOT EXISTS thread_state (
 			branch_id TEXT PRIMARY KEY,
-			collaboration_mode TEXT NOT NULL DEFAULT 'default'
+			collaboration_mode TEXT NOT NULL DEFAULT 'default',
+			settings_json TEXT NOT NULL DEFAULT ''
 		);
 		CREATE TABLE IF NOT EXISTS thread_goals (
 			branch_id TEXT PRIMARY KEY,
@@ -650,6 +651,12 @@ func ensureBranches(db *sql.DB, tip string, createdAt int64, version int) error 
 		if _, err := tx.Exec(`ALTER TABLE thread_goals ADD COLUMN blocked_reason TEXT NOT NULL DEFAULT ''`); err != nil && !strings.Contains(err.Error(), "duplicate column") {
 			_ = tx.Rollback()
 			return fmt.Errorf("session: goal blocked reason migration: %w", err)
+		}
+	}
+	if version < 13 {
+		if _, err := tx.Exec(`ALTER TABLE thread_state ADD COLUMN settings_json TEXT NOT NULL DEFAULT ''`); err != nil && !strings.Contains(err.Error(), "duplicate column") {
+			_ = tx.Rollback()
+			return fmt.Errorf("session: thread settings migration: %w", err)
 		}
 	}
 	if version < hydrationProjectionSchemaVersion {

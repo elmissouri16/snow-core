@@ -119,7 +119,7 @@ func (s *SQLiteStore) ForkHistoryBranch(ctx context.Context, p protocol.RPCManag
 	}{
 		{`UPDATE session_branches SET active=0`, nil},
 		{`INSERT INTO session_branches(branch_id,branch_name,parent_branch_id,forked_from_id,tip_id,created_at,updated_at,active) VALUES(?,?,?,?,?,?,?,1)`, []any{branch.ID, p.Name, p.TargetBranchID, p.TargetTipID, p.TargetTipID, now, now}},
-		{`INSERT INTO thread_state(branch_id,collaboration_mode) VALUES(?,?)`, []any{branch.ID, snapshot.Mode}},
+		{`INSERT INTO thread_state(branch_id,collaboration_mode,settings_json) VALUES(?,?,COALESCE((SELECT settings_json FROM thread_state WHERE branch_id=?),''))`, []any{branch.ID, snapshot.Mode, p.TargetBranchID}},
 		{`INSERT INTO thread_goals(branch_id,goal_id,objective,status,blocked_reason,token_budget,tokens_used,seconds_used,created_at,updated_at) SELECT ?,?,objective,status,blocked_reason,token_budget,tokens_used,seconds_used,created_at,? FROM thread_goals WHERE branch_id=?`, []any{branch.ID, newID(), now, p.TargetBranchID}},
 		{`INSERT INTO thread_goal_costs(branch_id,currency,input_cost,output_cost,cache_read_cost,cache_write_cost,total_cost) SELECT ?,currency,input_cost,output_cost,cache_read_cost,cache_write_cost,total_cost FROM thread_goal_costs WHERE branch_id=?`, []any{branch.ID, p.TargetBranchID}},
 		{`INSERT INTO thread_goal_deferrals(branch_id,deferred) SELECT ?,deferred FROM thread_goal_deferrals WHERE branch_id=?`, []any{branch.ID, p.TargetBranchID}},

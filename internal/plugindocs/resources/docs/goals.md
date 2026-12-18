@@ -110,7 +110,7 @@ MCP servers and bounded subagent tools remain available under the worker's norma
 permission and lifecycle limits; the goal controller itself does not schedule a
 separate multi-agent workflow. Plugins remain disabled. Installed skills follow
 the workspace's saved next-start policy and default to enabled for new
-registrations; opt out under **Settings → Workspaces → Installed skills**. The
+registrations; opt out with the **Skills** toggle under **Settings → Workspaces**. The
 policy is independent of goal controls and tool permissions, and changes apply on
 the next explicit start, not to a live run. Managed
 process tools are enabled but retain normal hard-policy and permission checks.

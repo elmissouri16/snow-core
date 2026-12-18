@@ -384,26 +384,27 @@ SSE stream rechecks authority approximately every five seconds, not immediately.
 Revoking access does **not** stop agent work. Use the worker's explicit Stop/Close
 controls separately when that is your intent.
 
-#### Host defaults and local provider status
+#### Model defaults and provider status
 
-In **Settings → General**, explicitly load **Host defaults** or inspect local
-provider status. Opening Settings alone does neither. These operations use a
-short-lived runtime-free control worker: no agent/session, provider connection,
-credential refresh, extension loading or tool execution is started.
+**Settings → General** holds the appearance choice, **Model defaults** and
+**Providers**. Opening Settings reads nothing from the host. **Load** fetches the
+saved defaults for the chosen scope (everywhere, or one workspace) through a
+short-lived control worker: no agent, provider connection or tool runs. Each
+default is one control: pick a value, or leave it on **Inherit** to use the
+effective default shown beside it. Clearing a value removes the explicit
+setting. **Save** writes only what changed, against the loaded revision; a
+conflict asks you to load again.
 
-Global defaults include provider/model, thinking, reasoning summary and text
-verbosity. Project defaults include provider/model and thinking for the selected
-registered host project; they are entries in the operator's global
-`project_selections`, not project-authored configuration. Values distinguish
-explicit settings, inherited effective values and their source. Save/reset uses
-a reviewed revision; a conflict requires explicit reload and review. These
-settings apply to **future workers**, not the current worker or a new conversation
-created within it. Local provider status is only configured/expired/unavailable
-metadata; it is not a network or credential-validity test.
+Global defaults cover provider/model, thinking, reasoning summary and text
+verbosity. Workspace defaults cover provider/model and thinking and are stored
+in the operator's `project_selections`, not in the project. They apply to
+**workers started later**, never to the open conversation, which keeps its own
+settings.
 
-Settings itself never signs in: it has no worker to run a login. Sign in from
-an open conversation instead (see [Accounts and sign-in](#accounts-and-sign-in)),
-or use the interactive `snow login ...` workflow on the host. See
+**Check sign-in status** reads saved credentials locally and reports signed in,
+expired or not signed in per provider; it is not a network test. Settings
+never signs in: use **Accounts & sign-in…** from an open conversation (see
+[Accounts and sign-in](#accounts-and-sign-in)) or `snow login` on the host. See
 [configuration scopes](configuration.md#local-web-manager-settings-scopes).
 
 #### Canvas: files the agent is editing
@@ -554,7 +555,7 @@ New sessions still start in Ask; resumed sessions restore their saved policy. Th
 saved-policy reminder remains available under **Startup settings** without
 occupying the default Resume form.
 
-Use **Settings → Workspaces → Remembered project trust → Forget trust** to require
+Use **Forget trust** beside the workspace under **Settings → Workspaces** to require
 confirmation again. This affects future starts, not already-running workers.
 Removing or archiving a registration clears remembered trust; restoring or
 re-registering requires fresh consent. Missing or replaced folders cannot use
@@ -788,9 +789,10 @@ An unverified update shows **Unverified**, retains the recovery fence and never
 replays automatically.
 
 Changes require idle, exact session/branch/tip/model/mode/permission/revision
-authority and update **only the current runtime**. They do not write config or new
-session-history metadata, and are not a restart-persistent preference. Default
-and Plan retain independent thinking settings. Changing thinking does not switch
+authority and update **only the current runtime**. They do not write config or
+session history. The chosen preferences are saved with the conversation and
+come back when the session is reopened, including after the worker or manager
+restarts. Default and Plan retain independent thinking settings. Changing thinking does not switch
 collaboration mode, grant tool permissions or start work.
 
 Reasoning summary and text verbosity are separate from thinking levels. The
@@ -935,7 +937,7 @@ folder**; the folder browser and the create/clone operations start there too.
 An absolute path always means an existing folder of your choosing and is never
 created for you.
 
-Choose **Add workspace** beside Workspaces, or **Settings → Workspaces → Manage workspaces**,
+Choose **Add workspace** beside Workspaces, or under **Settings → Workspaces**,
 then the host-folder browser. It lists directories **on the
 machine running Snow**, inside the manager UI—not directories on the accessing
 device, a browser upload API, or a desktop dialog on the server. Navigate Home,
@@ -1034,7 +1036,7 @@ after upgrading to this expanded worker profile revokes older remembered
 workspace trust and requires reviewing the new activation disclosure. Installed skills
 follow the workspace's saved next-start policy and are enabled by default for
 newly registered projects.
-Disable or re-enable them under **Settings → Workspaces → Installed skills**;
+Disable or re-enable them with the **Skills** toggle under **Settings → Workspaces**;
 Start and Resume repeat no checkbox. Enabling adds only the three skill lifecycle
 tools and retains separate CLI extension trust. Its fixed
 `managed-explicit-goals` profile enables read/glob/grep/write/edit/bash/ask_user
@@ -1173,8 +1175,8 @@ browser reload alone cannot upgrade an already-running process.
 
 Installed skills are enabled by default for newly registered web workspaces.
 Start and Resume inherit the saved per-project policy without repeating a
-checkbox. To opt out, close the runtime and use **Settings → Workspaces →
-Installed skills**; use the same setting to re-enable them. Settings are shared by
+checkbox. To opt out, close the runtime and switch the workspace's **Skills** toggle under
+**Settings → Workspaces**; the same toggle re-enables them. Settings are shared by
 the manager's paired browsers and affect future starts only, never a running
 worker. Archiving/removing the project registration clears an explicit opt-out,
 so restoring or re-registering returns to the enabled default. Existing saved

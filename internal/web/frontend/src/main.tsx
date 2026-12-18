@@ -57,12 +57,18 @@ class PageBoundary extends Component<{children: ReactNode}, {failed: boolean}> {
   }
 }
 
-function MountedPage({element, children}: {element: HTMLElement; children: ReactNode}) {
+// The readiness marker commits with the page content, inside the one Suspense
+// boundary, so a lazily loaded page is never reported mounted while its chunk
+// is still loading and only the fallback is on screen.
+function Mounted({element}: {element: HTMLElement}) {
   useLayoutEffect(() => {
     element.dataset.reactMounted = 'true';
     return () => { delete element.dataset.reactMounted; };
   }, [element]);
-  return <PageBoundary>{children}</PageBoundary>;
+  return null;
+}
+function MountedPage({element, children}: {element: HTMLElement; children: ReactNode}) {
+  return <PageBoundary><Suspense fallback={loading}><Mounted element={element} />{children}</Suspense></PageBoundary>;
 }
 
 function page(element: HTMLElement): ReactNode {
@@ -95,13 +101,13 @@ function page(element: HTMLElement): ReactNode {
     }
     case 'activity': {
       if (!props || typeof props !== 'object' || !('registryEnabled' in props) || typeof props.registryEnabled !== 'boolean' || !('error' in props) || typeof props.error !== 'string' || props.error.length > 4096) throw new Error('Invalid activity page');
-      return <Suspense fallback={loading}><ActivityPage registryEnabled={props.registryEnabled} error={props.error} /></Suspense>;
+      return <ActivityPage registryEnabled={props.registryEnabled} error={props.error} />;
     }
     case 'organization':
-      return <Suspense fallback={loading}><OrganizationPage {...validateOrganizationProps(props)} /></Suspense>;
+      return <OrganizationPage {...validateOrganizationProps(props)} />;
     case 'browser-access': {
       if (!props || typeof props !== 'object' || !('csrf' in props) || typeof props.csrf !== 'string' || props.csrf.length > 512) throw new Error('Invalid browser access page');
-      return <Suspense fallback={loading}><BrowserInventory csrf={props.csrf} /></Suspense>;
+      return <BrowserInventory csrf={props.csrf} />;
     }
     case 'host-settings': {
       if (!props || typeof props !== 'object' || !('csrf' in props) || typeof props.csrf !== 'string' || props.csrf.length > 512 ||
@@ -115,7 +121,7 @@ function page(element: HTMLElement): ReactNode {
         ids.add(project.id);
         return {id: project.id, name: project.name};
       });
-      return <Suspense fallback={loading}><HostSettingsPanel csrf={props.csrf} enabled={props.enabled} projects={projects} /></Suspense>;
+      return <HostSettingsPanel csrf={props.csrf} enabled={props.enabled} projects={projects} />;
     }
     default:
       throw new Error('Unsupported page');

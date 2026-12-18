@@ -16,7 +16,7 @@ export function FolderPicker() {
       <div className="dialog-heading">
         <div>
           <span className="eyebrow">ON THE SNOW HOST</span>
-          <h2 id="folder-title">Choose a workspace folder</h2>
+          <h2 id="folder-title">Choose a folder on the Snow host</h2>
         </div>
         <button
           className="quiet"
@@ -30,7 +30,7 @@ export function FolderPicker() {
       <div className="folder-content">
         <p id="folder-description" className="fine">
           Browse directories on the machine running Snow. Selecting a folder
-          fills the workspace path; it does not add the workspace yet.
+          fills the path field; nothing is created or added yet.
         </p>
         <div className="folder-toolbar">
           <button
@@ -247,7 +247,6 @@ export function WorkspaceCatalog({
             </section>
             <ProjectOperations csrf={csrf} enabled={projectOperationsEnabled} defaultParent={projectsDir} />
           </div>
-          <FolderPicker />
         </>
       ) : (
         <div className="empty-state">

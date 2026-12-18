@@ -1,6 +1,6 @@
 import {useLayoutEffect, useState} from "react";
-import {choices, draftRows, parseDefaults, parseProviders, request, saveBody} from "./model.ts";
-import type {DraftRow, LoadedDefaults, Operation, ProviderModel, ProviderStatus, Target} from "./model.ts";
+import {choices, draftRows, parseDefaults, parseProviders, request, rowOperation, saveBody} from "./model.ts";
+import type {DraftRow, LoadedDefaults, ProviderStatus, Target} from "./model.ts";
 
 export interface HostSettingsPanelProps {
   csrf: string;
@@ -21,32 +21,36 @@ interface View {
 }
 const initialView = (): View => ({
   target: {scope: "global", project: ""}, selectedProject: "", loaded: null, rows: [], writable: false, pending: null,
-  status: "Not loaded. Opening General does not read host defaults or start a worker.", providerStatus: "", providers: [],
+  status: "Not loaded. Load reads the host's saved defaults; it starts no agent.", providerStatus: "", providers: [],
 });
 const sameTarget = (a: Target, b: Target) => a.scope === b.scope && a.project === b.project;
-const displayPair = (value: ProviderModel) => `${value.provider || "inherited provider"} / ${value.model || "provider default"}`;
+const titles = {provider_model: "Provider and model", thinking: "Thinking", reasoning_summary: "Reasoning summary", text_verbosity: "Reply length"} as const;
+const describe = {provider_model: "Which model new workers start with.", thinking: "How much the model reasons before it answers.", reasoning_summary: "Whether a summary of that reasoning is shown.", text_verbosity: "How long replies tend to be."} as const;
+const providerStates = {configured: "signed in", expired: "sign-in expired", unavailable: "not signed in"} as const;
 
-function DefaultRow({row, locked, update}: {row: DraftRow; locked: boolean; update: (row: DraftRow) => void}) {
-  const title = row.name.replaceAll("_", " ");
-  const explicit = row.saved.explicit === null ? "Inherited" : row.name === "provider_model" ? displayPair(row.saved.explicit!) : row.saved.explicit;
-  const effective = row.name === "provider_model" ? displayPair(row.saved.effective) : row.saved.effective;
-  const disabled = locked || row.op !== "set";
-  return <div className="host-default-row">
-    <strong>{title}</strong>
-    <p className="fine">{`Explicit: ${explicit}. Effective: ${effective}. Source: ${row.saved.source}. Availability: not network verified.`}</p>
-    <label>{title} operation<select data-host-edit="" value={row.op} disabled={locked}
-      onChange={event => update({...row, op: event.target.value as Operation})}>
-      <option value="unchanged">Leave unchanged</option><option value="set">Set explicit value</option><option value="reset">Reset to inherited default</option>
-    </select></label>
-    {row.name === "provider_model" ? <>
-      <label>Provider (saved together with model)<input type="text" data-host-edit="" value={row.value.provider} maxLength={64} autoComplete="off" disabled={disabled}
-        onChange={event => update({...row, value: {...row.value, provider: event.target.value}})} /></label>
-      <label>Model ID<input type="text" data-host-edit="" value={row.value.model} maxLength={256} autoComplete="off" disabled={disabled}
-        onChange={event => update({...row, value: {...row.value, model: event.target.value}})} /></label>
-    </> : <label>{title} value<select data-host-edit="" value={row.value} disabled={disabled}
-      onChange={event => update({...row, value: event.target.value})}>
+function Field({row, locked, update}: {row: DraftRow; locked: boolean; update: (row: DraftRow) => void}) {
+  const id = `host-default-${row.name}`;
+  const changed = rowOperation(row) !== "unchanged";
+  if (row.name === "provider_model") {
+    const {explicit, effective, source} = row.saved;
+    const state = explicit ? "Set here." : `Default: ${effective.provider} / ${effective.model || "provider default"} (${source}).`;
+    return <div className="setting-row host-default-row" data-changed={changed || undefined}>
+      <label className="setting-label" htmlFor={id}><span>{titles[row.name]}</span><small className="fine">{`${describe[row.name]} ${state}`}</small></label>
+      <div className="setting-control host-default-pair">
+        <input id={id} type="text" data-host-edit="" value={row.value.provider} placeholder={effective.provider} maxLength={64} autoComplete="off" spellCheck={false} disabled={locked} aria-label="Provider"
+          onChange={event => update({...row, value: {...row.value, provider: event.target.value}})} />
+        <input type="text" data-host-edit="" value={row.value.model} placeholder={effective.model || "provider default"} maxLength={256} autoComplete="off" spellCheck={false} disabled={locked} aria-label="Model ID"
+          onChange={event => update({...row, value: {...row.value, model: event.target.value}})} />
+      </div>
+    </div>;
+  }
+  const {explicit, effective, source} = row.saved;
+  return <div className="setting-row host-default-row" data-changed={changed || undefined}>
+    <label className="setting-label" htmlFor={id}><span>{titles[row.name]}</span><small className="fine">{`${describe[row.name]} ${explicit ? `Set to ${explicit}.` : `Default: ${effective} (${source}).`}`}</small></label>
+    <span className="select-wrap setting-control"><select id={id} data-host-edit="" value={row.value} disabled={locked} onChange={event => update({...row, value: event.target.value})}>
+      <option value="">{`Default (${effective})`}</option>
       {choices[row.name].map(value => <option key={value} value={value}>{value}</option>)}
-    </select></label>}
+    </select></span>
   </div>;
 }
 
@@ -79,7 +83,7 @@ export function HostSettingsPanel({csrf, enabled, projects}: HostSettingsPanelPr
     owner.target = target;
     owner.generation++;
     setView(previous => ({...previous, target, selectedProject, loaded: null, rows: [], writable: false,
-      status: "Not loaded for this scope. Select Load host settings to continue."}));
+      status: "Not loaded for this scope."}));
   }
   function updateRow(row: DraftRow) {
     if (!owner.live || owner.pending) return;
@@ -104,11 +108,11 @@ export function HostSettingsPanel({csrf, enabled, projects}: HostSettingsPanelPr
     if (!owner.live || owner.pending) return;
     const target = view.target;
     if (!projectAvailable(target)) {
-      setView(previous => ({...previous, status: "Choose a registered project first."})); return;
+      setView(previous => ({...previous, status: "Choose a workspace first."})); return;
     }
     const operation = begin("load", target);
     if (!operation) return;
-    setView(previous => ({...previous, status: "Loading host defaults locally…"}));
+    setView(previous => ({...previous, status: "Loading…"}));
     const query = new URLSearchParams({scope: target.scope});
     if (target.project) query.set("project", target.project);
     try {
@@ -116,78 +120,78 @@ export function HostSettingsPanel({csrf, enabled, projects}: HostSettingsPanelPr
       if (!operation.active()) return;
       const loaded = parseDefaults(data, target);
       setView(previous => ({...previous, loaded, rows: draftRows(loaded), writable: true,
-        status: "Loaded. Edits apply only to future workers; current workers and new conversations within them are unchanged."}));
+        status: "Loaded. Changes apply to workers started later; open conversations keep their own settings."}));
     } catch {
       if (operation.active()) setView(previous => ({...previous,
-        status: "Unable to load. Existing form edits were preserved. Explicitly load again before saving."}));
+        status: "Unable to load. Your edits are kept; load again before saving."}));
     } finally { operation.finish(); }
   }
   async function save() {
     if (!owner.live || owner.pending || !view.writable || !view.loaded || !sameTarget(view.target, view.loaded) || !projectAvailable(view.target)) return;
     const target = view.target, body = saveBody(csrf, view.loaded, view.rows);
     if (!body) {
-      setView(previous => ({...previous, status: "Choose an explicit set or reset operation first."})); return;
+      setView(previous => ({...previous, status: "Nothing changed."})); return;
     }
     const operation = begin("save", target);
     if (!operation) return;
-    setView(previous => ({...previous, status: "Saving defaults for future workers…"}));
+    setView(previous => ({...previous, status: "Saving…"}));
     try {
       const data = await request("/settings/host", operation.signal, {method: "POST", headers: {Accept: "application/json", "Content-Type": "application/x-www-form-urlencoded"}, body});
       if (!operation.active()) return;
       const loaded = parseDefaults(data, target);
       setView(previous => ({...previous, loaded, rows: draftRows(loaded), writable: true,
-        status: "Saved for future workers only. Existing workers and their new conversations are unchanged."}));
+        status: "Saved for future workers. Running workers are unchanged."}));
     } catch {
       if (operation.active()) setView(previous => ({...previous,
-        status: "Save could not be confirmed; it may have completed. Edits are preserved, not replayed. Explicitly load and review the latest revision before retrying."}));
+        status: "Save could not be confirmed; it may have completed. Load again and review before retrying."}));
     } finally { operation.finish(); }
   }
   async function loadProviders() {
     const operation = begin("providers", view.target);
     if (!operation) return;
-    setView(previous => ({...previous, providerStatus: "Checking local provider status…"}));
+    setView(previous => ({...previous, providerStatus: "Checking…"}));
     try {
       const data = await request("/settings/providers", operation.signal, {headers: {Accept: "application/json"}});
       if (!operation.active()) return;
       const providers = parseProviders(data);
       setView(previous => ({...previous, providers,
-        providerStatus: "Checked locally. No login, refresh, or provider network request was made."}));
+        providerStatus: "Checked locally. Nothing was sent to a provider."}));
     } catch {
       if (operation.active()) setView(previous => ({...previous,
-        providerStatus: "Status unavailable. Explicitly load again to retry; no login was attempted."}));
+        providerStatus: "Status unavailable. Check again to retry."}));
     } finally { operation.finish(); }
   }
 
-  return <section className="settings-group host-settings" data-host-settings="" data-enabled={String(enabled)} aria-busy={view.pending !== null}>
-    <h4>Current session</h4>
-    <p>Host defaults below do not change the active worker or a new conversation created inside that worker. Use the conversation’s reasoning controls for current-session settings.</p>
-    <h4>Host defaults</h4>
-    <p>Changes apply only to future worker activation. Loading uses a short-lived, runtime-free host control worker, not an agent. Availability is checked locally, never verified with a provider network request.</p>
-    <input type="hidden" data-host-csrf="" value={csrf} />
-    <div className="host-settings-target">
-      <label>Defaults scope <select data-host-scope="" disabled={locked} value={view.target.scope}
-        onChange={event => { const scope = event.target.value; if (scope === "global" || scope === "project") setTarget({scope, project: scope === "project" ? view.selectedProject : ""}, view.selectedProject); }}>
-        <option value="global">Global defaults</option><option value="project">Project defaults</option>
-      </select></label>
-      <label data-host-project-label="" hidden={view.target.scope !== "project"}>Registered project <select data-host-project="" disabled={locked} value={view.selectedProject}
-        onChange={event => setTarget({scope: view.target.scope, project: view.target.scope === "project" ? event.target.value : ""}, event.target.value)}>
-        <option value="">Choose a registered project</option>
-        {projects.map(project => <option key={project.id} value={project.id}>{project.name}</option>)}
-      </select></label>
-      <button type="button" className="button" data-host-load="" disabled={locked} onClick={() => { void load(); }}>Load host settings</button>
-    </div>
-    <p className="fine" data-host-status="" role="status" aria-live="polite">{view.status}</p>
-    <form data-host-form="" hidden={!view.loaded} onSubmit={event => { event.preventDefault(); void save(); }}>
-      <div data-host-fields="">{view.rows.map(row => <DefaultRow key={row.name} row={row} locked={locked} update={updateRow} />)}</div>
-      <button type="submit" className="button primary" data-host-save="" disabled={locked || !view.writable}>Save defaults for future workers</button>
-    </form>
-    <h4>Provider status</h4>
-    <p>Local credential presence or expiry does not establish network access or model availability.</p>
-    <button type="button" className="button" data-host-providers-load="" disabled={locked} onClick={() => { void loadProviders(); }}>Load provider status</button>
-    <p data-host-providers-status="" className="fine" role="status">{view.providerStatus}</p>
-    <ul data-host-providers-list="">{view.providers.map(provider => <li key={provider.provider_id}>{`${provider.provider_id}: ${provider.state} — ${provider.reason === "anonymous_access" ? "anonymous access; " : ""}local check only, not network verified`}</li>)}</ul>
-    <h4>Connect providers</h4>
-    <p>Sign in from an open conversation: choose <strong>Accounts &amp; sign-in…</strong> in its menu or type <code>/login</code>. Device codes work from any paired device; browser OAuth and API keys need the local URL. Settings has no worker to run a login. Alternatively, in a terminal on the Snow host run the interactive login, then check local authentication:</p>
-    <ul className="host-login-instructions">{["snow login opencode-go", "snow login chatgpt", "snow login openai-compatible", "snow auth check"].map(command => <li key={command}><code>{command}</code></li>)}</ul>
-  </section>;
+  return <>
+    <section className="host-settings" data-host-settings="" data-enabled={String(enabled)} aria-busy={view.pending !== null}>
+      <h4>Model defaults</h4>
+      <p className="fine">What new workers start with. Conversations that are already open keep their own settings.</p>
+      <input type="hidden" data-host-csrf="" value={csrf} />
+      <div className="setting-row"><div className="setting-label"><span>Apply to</span><small>Everywhere, or one workspace. Load shows what is saved now.</small></div><div className="setting-control host-settings-target">
+        <span className="select-wrap"><select data-host-scope="" aria-label="Defaults scope" disabled={locked} value={view.target.scope}
+          onChange={event => { const scope = event.target.value; if (scope === "global" || scope === "project") setTarget({scope, project: scope === "project" ? view.selectedProject : ""}, view.selectedProject); }}>
+          <option value="global">Everywhere</option><option value="project">One workspace</option>
+        </select></span>
+        <span className="select-wrap" hidden={view.target.scope !== "project"}><select data-host-project="" aria-label="Workspace" disabled={locked} value={view.selectedProject}
+          onChange={event => setTarget({scope: view.target.scope, project: view.target.scope === "project" ? event.target.value : ""}, event.target.value)}>
+          <option value="">Choose a workspace</option>
+          {projects.map(project => <option key={project.id} value={project.id}>{project.name}</option>)}
+        </select></span>
+        <button type="button" className="button" data-host-load="" disabled={locked} onClick={() => { void load(); }}>{view.loaded ? "Reload" : "Load"}</button>
+      </div></div>
+      <p className="fine" data-host-status="" role="status" aria-live="polite">{view.status}</p>
+      <form data-host-form="" hidden={!view.loaded} onSubmit={event => { event.preventDefault(); void save(); }}>
+        <div data-host-fields="" className="host-default-rows">{view.rows.map(row => <Field key={row.name} row={row} locked={locked} update={updateRow} />)}</div>
+        <div className="host-settings-actions"><button type="submit" className="button primary" data-host-save="" disabled={locked || !view.writable}>Save</button></div>
+      </form>
+    </section>
+    <section className="host-settings" aria-busy={view.pending === "providers"}>
+      <h4>Provider sign-in</h4>
+      <div className="setting-row"><div className="setting-label"><span>Saved credentials</span><small>Which providers this host is signed in to. To sign in, open a conversation and choose <strong>Accounts &amp; sign-in…</strong> or type <code>/login</code>.</small></div><div className="setting-control">
+        <button type="button" className="button" data-host-providers-load="" disabled={locked} onClick={() => { void loadProviders(); }}>Check</button>
+      </div></div>
+      <p data-host-providers-status="" className="fine" role="status">{view.providerStatus}</p>
+      <ul data-host-providers-list="" className="host-provider-list">{view.providers.map(provider => <li key={provider.provider_id}><strong>{provider.provider_id}</strong><span>{`${providerStates[provider.state]}${provider.reason === "anonymous_access" ? " (no credential needed)" : ""} · local check, not network verified`}</span></li>)}</ul>
+    </section>
+  </>;
 }

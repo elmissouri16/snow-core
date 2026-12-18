@@ -74,7 +74,7 @@ before this authority expansion is revoked once so the next activation requires
 an explicit review of the new disclosure. Installed skills
 are enabled by default for new project registrations. The per-project next-start
 policy is saved in the manager registry and shared by its paired browsers; users
-can opt out through **Settings → Workspaces → Installed skills**. Activation forms
+can opt out with the **Skills** toggle under **Settings → Workspaces**. Activation forms
 inherit that saved policy and do not repeat a checkbox. Changing Settings does not
 affect a live worker. Archiving/removing the registration clears an explicit
 opt-out and returns a restored or re-registered project to the enabled default.
@@ -130,7 +130,7 @@ selection; GET, reload and modified-click navigation cannot issue it. An old
 compact form cannot reuse revoked consent. Registration
 and migration do not grant trust; archive/removal clears it atomically, and
 restore/re-registration requires fresh consent. Missing/replaced folders cannot
-use it. **Settings → Workspaces → Forget trust** revokes consent without stopping
+use it. **Forget trust** under **Settings → Workspaces** revokes consent without stopping
 current workers or changing permissions. This is independent of CLI extension
 trust and does not authorize tool Allow policies, provider work, or passive page-load activation.
 

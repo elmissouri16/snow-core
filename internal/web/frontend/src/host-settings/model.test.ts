@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import {draftRows, parseDefaults, parseProviders, request, saveBody} from "./model.ts";
+import {draftRows, parseDefaults, parseProviders, request, rowOperation, saveBody} from "./model.ts";
 import type {Target} from "./model.ts";
 
 const globalTarget: Target = {scope: "global", project: ""};
@@ -39,23 +39,29 @@ test("partial provider/model projection inherits provider but keeps the saved mo
     explicit: {provider: "", model: "model-v1"}, effective: {provider: "custom-profile", model: "model-v1"}, source: "global",
   }}};
   const row = draftRows(parseDefaults(data, globalTarget))[0];
-  assert.deepEqual(row?.value, {provider: "custom-profile", model: "model-v1"});
+  assert.deepEqual(row?.value, {provider: "", model: "model-v1"});
+  assert.equal(row && rowOperation(row), "unchanged");
   for (const effective of [{provider: "", model: ""}, {provider: "bad/provider", model: "m"}, {provider: "valid", model: "m".repeat(257)}]) {
     assert.throws(() => parseDefaults({...data, global: {...data.global, provider_model: {...data.global.provider_model, effective}}}, globalTarget));
   }
 });
 test("conditional body omits unchanged/reset values, preserves paired writes and exact scope fields", () => {
-  const loaded = parseDefaults(defaults(), globalTarget), rows = draftRows(loaded);
+  const base = defaults() as unknown as {global: Record<string, unknown>};
+  const data = {...base, global: {...base.global, thinking: {explicit: "low", effective: "low", source: "global"}}};
+  const loaded = parseDefaults(data, globalTarget), rows = draftRows(loaded);
   assert.equal(saveBody("csrf-token", loaded, rows), null);
-  const changed = rows.map(row => row.name === "provider_model" ? {...row, op: "set" as const, value: {provider: "custom-profile", model: "model-v1"}} :
-    row.name === "thinking" ? {...row, op: "reset" as const} : row);
+  // Clearing an inherited field is not a write; clearing an explicit one resets it.
+  const cleared = rows.map(row => row.name === "provider_model" ? {...row, value: {provider: "", model: ""}} : row);
+  assert.equal(saveBody("csrf-token", loaded, cleared), null);
+  const changed = rows.map(row => row.name === "provider_model" ? {...row, value: {provider: "custom-profile", model: "model-v1"}} :
+    row.name === "thinking" ? {...row, value: ""} : row);
   assert.deepEqual(Object.fromEntries(saveBody("csrf-token", loaded, changed)!), {
     csrf: "csrf-token", scope: "global", expected_revision: "a".repeat(64),
     provider_model_op: "set", provider: "custom-profile", model: "model-v1", thinking_op: "reset",
   });
   const project: Target = {scope: "project", project: "project_fixture"};
   const projectLoaded = parseDefaults(defaults(project), project);
-  const projectRows = draftRows(projectLoaded).map(row => row.name === "thinking" ? {...row, op: "set" as const, value: "high"} : row);
+  const projectRows = draftRows(projectLoaded).map(row => row.name === "thinking" ? {...row, value: "high"} : row);
   assert.deepEqual(Object.fromEntries(saveBody("csrf-token", projectLoaded, projectRows)!), {
     csrf: "csrf-token", scope: "project", project: "project_fixture", expected_revision: "a".repeat(64), thinking_op: "set", thinking: "high",
   });

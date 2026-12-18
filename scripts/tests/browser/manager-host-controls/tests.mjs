@@ -47,20 +47,21 @@ export async function exercise({client, ready, width, theme, artifacts}) {
     check(await p.evaluate(`${p.q('[data-host-form]')}.hidden`) && requests.filter(r => r.path === '/settings/host').length === beforeHostReads, 'Opening General neither loads host defaults nor dispatches a CONTROL read');
     check(await p.evaluate(`${p.q('#settings-dialog')}.contains(document.activeElement) && document.documentElement.scrollWidth<=innerWidth+1 && ${p.q('#settings-dialog')}.scrollWidth<=${p.q('#settings-dialog')}.clientWidth+1`), 'Settings focus stays in the modal and host controls fit its viewport');
     const row = '[data-host-fields] .host-default-row:nth-child(2)';
-    const operation = `${row} label:nth-of-type(1) select`, value = `${row} label:nth-of-type(2) select`;
+    const value = `${row} select`;
     const load = async () => { await p.click('[data-host-load]'); await p.wait(`${p.q('[data-host-status]')}.textContent.startsWith('Loaded.')`, 'explicit host defaults load').catch(async error => { const wire = await readFile(join(ready.directory,'rpc-wire'),'utf8').catch(()=>''); error.observation={status:await p.evaluate(`${p.q('[data-host-status]')}.textContent`), responses:responses.filter(r=>r.path==='/settings/host'), frames:wire.trim().split('\n').filter(Boolean).map(line=>{try{const f=JSON.parse(line);return {type:f.type,command:f.command,success:f.success,error_code:f.error_code};}catch{return {invalid:true};}})};throw error;}); };
+    // An empty selection inherits the default; the browser derives set/reset from the draft.
     const save = async (op, setting) => {
-      await p.select(operation, op); if (op === 'set') await p.select(value, setting);
+      await p.select(value, op === 'set' ? setting : '');
       await p.click('[data-host-save]'); await p.wait(`${p.q('[data-host-status]')}.textContent.startsWith('Saved for future workers')`, 'explicit host defaults save');
     };
     await load(); await save('set', 'high');
-    check(await p.evaluate(`${p.q(row+' .fine')}.textContent.includes('Explicit: high')`), 'Global thinking default changes only after explicit load/set/save');
+    check(await p.evaluate(`${p.q(row+' .fine')}.textContent.includes('Set to high')`), 'Global thinking default changes only after explicit load/set/save');
     await save('reset');
-    check(await p.evaluate(`${p.q(row+' .fine')}.textContent.includes('Explicit: Inherited')`), 'Global reset removes the explicit override rather than inventing a value');
+    check(await p.evaluate(`${p.q(row+' .fine')}.textContent.includes('Default:')`), 'Global reset removes the explicit override rather than inventing a value');
     await p.select('[data-host-scope]', 'project');
     check(await p.evaluate(`${p.q('[data-host-form]')}.hidden`), 'Changing scope retires the loaded global revision');
     await p.select('[data-host-project]', ready.project); await load(); await save('set', 'medium'); await save('reset');
-    check(await p.evaluate(`${p.q(row+' .fine')}.textContent.includes('Explicit: Inherited')`), 'Project defaults require their own load/set/reset and preserve inheritance');
+    check(await p.evaluate(`${p.q(row+' .fine')}.textContent.includes('Default:')`), 'Project defaults require their own load/set/reset and preserve inheritance');
     await p.click('[data-host-providers-load]'); await p.wait(`${p.q('[data-host-providers-status]')}.textContent.startsWith('Checked locally.')`, 'local provider status');
     check(await p.evaluate(`${p.q('[data-host-providers-list]')}.textContent.includes('not network verified')`), 'Provider presence is explicitly local and never presented as network verification');
     const after = (await p.get(`/projects/${ready.project}/runtime`)).data;

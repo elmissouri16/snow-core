@@ -13,35 +13,29 @@ export function BrowserInventory({csrf}: {csrf: string}) {
   }, [view.focus, view.selected, view.busy, view.accessEnded]);
   const disabled = view.busy || view.accessEnded;
   const selected = view.selected;
-  return <section ref={root} className="settings-panel browser-inventory" data-browser-inventory="" aria-label="Paired browsers" aria-busy={view.busy}>
-    <div className="browser-inventory-heading"><h2>Paired browsers</h2><button ref={refresh} className="button quiet" type="button" data-browser-refresh="" disabled={disabled} onClick={view.refresh}>Refresh</button></div>
-    <p>Revoke one browser without signing out the others. Labels are approximate browser-family hints, not verified device identities. Use the reference to distinguish similar browsers.</p>
-    <p className="fine">Created and last seen times are shown in your local time. Last seen is approximate after a restart: activity is saved when browser access changes. Access expires at most 30 days after pairing. Live event streams recheck access every 5 seconds; revocation does not stop a running agent.</p>
+  return <section ref={root} className="browser-inventory" data-browser-inventory="" aria-label="Signed-in browsers" aria-busy={view.busy}>
+    <div className="browser-inventory-heading"><h4>Signed-in browsers</h4><button ref={refresh} className="button quiet" type="button" data-browser-refresh="" disabled={disabled} onClick={view.refresh}>Refresh</button></div>
+    <p className="fine">Every browser that can open this Snow. Sign one out to remove its access; running agents are not affected.</p>
     <input type="hidden" data-browser-csrf="" value={csrf} readOnly />
-    <p data-browser-status="" role="status" aria-live="polite">{view.status}</p>
-    <ul className="browser-inventory-list" data-browser-list="">
-      {view.browsers.map(browser => <li key={browser.id} data-browser-id={browser.id}>
-        <div>
-          <strong>{browser.label}{browser.current ? " · This browser" : ""}</strong>
-          <small>Reference {browser.id.slice(-8)}</small>
-          <small>Created {new Date(browser.created).toLocaleString()} · Last seen {new Date(browser.last_used).toLocaleString()} · Expires {new Date(browser.expires).toLocaleString()}</small>
+    <p className="fine" data-browser-status="" role="status" aria-live="polite">{view.status}</p>
+    <ul className="settings-rows browser-inventory-list" data-browser-list="">
+      {view.browsers.map(browser => <li key={browser.id} data-browser-id={browser.id} className="setting-row">
+        <div className="setting-label">
+          <span><strong>{browser.label}</strong>{browser.current ? " · this browser" : ""}</span>
+          <small>{`Last active ${new Date(browser.last_used).toLocaleString()} · id ${browser.id.slice(-8)}`}</small>
         </div>
-        <button type="button" className="button danger" disabled={disabled || !view.ready} onClick={() => view.select(browser)}
-          aria-label={`Revoke ${browser.label}, reference ${browser.id.slice(-8)}${browser.current ? ", this browser" : ""}`}>
-          {browser.current ? "Revoke this browser…" : "Revoke browser…"}
-        </button>
+        <div className="setting-control"><button type="button" className="button quiet danger" disabled={disabled || !view.ready} onClick={() => view.select(browser)}
+          aria-label={`Sign out ${browser.label}, id ${browser.id.slice(-8)}${browser.current ? ", this browser" : ""}`}>Sign out</button></div>
       </li>)}
     </ul>
     <div className="browser-revoke-confirm" data-browser-confirm="" hidden={!selected}>
-      <h3>Revoke this browser?</h3>
-      <p data-browser-confirm-description="">{selected && `${selected.label} · reference ${selected.id.slice(-8)}. ${selected.current ? "This is your current browser. Confirming signs you out and opens the pairing page." : "This browser will need to pair again."}`}</p>
-      <p>This removes only the selected browser's access. The pairing code is unchanged; anyone holding it can pair again. Rotate the pairing code separately if needed.</p>
+      <p data-browser-confirm-description="">{selected && `Sign out ${selected.label} (id ${selected.id.slice(-8)})? ${selected.current ? "This is the browser you are using now; you will be taken to the pairing page." : "It will need to pair again to get back in."}`}</p>
       <div className="browser-inventory-actions">
         <button ref={cancel} className="button" type="button" data-browser-cancel="" disabled={disabled} onClick={view.cancel}>Cancel</button>
-        <button className="button danger" type="button" data-browser-revoke="" disabled={disabled || !selected || !view.ready} onClick={view.revoke}>Confirm revoke browser</button>
+        <button className="button danger" type="button" data-browser-revoke="" disabled={disabled || !selected || !view.ready} onClick={view.revoke}>Sign out</button>
       </div>
     </div>
     {view.accessEnded && <p><a className="button" href="/login">Pair this browser again</a></p>}
-    <noscript><p>Enable JavaScript to list and individually revoke browsers. The existing Sign out and Revoke all controls remain separate.</p></noscript>
+    <noscript><p>Enable JavaScript to list and sign out individual browsers. Sign out and Sign out all below still work.</p></noscript>
   </section>;
 }

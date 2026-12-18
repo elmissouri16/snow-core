@@ -1,9 +1,19 @@
 package rpc
 
 import (
+	"bytes"
 	json "encoding/json/v2"
+	"fmt"
+	"io"
+	"net/http"
+	"net/http/httptest"
+	"os"
+	"path/filepath"
+	"strings"
 	"testing"
 
+	"github.com/elmissouri16/snow-core/internal/app"
+	"github.com/elmissouri16/snow-core/internal/session"
 	"github.com/elmissouri16/snow-core/pkg/protocol"
 )
 
@@ -49,5 +59,82 @@ func TestSessionReasoningParamsStrictBoundedCAS(t *testing.T) {
 				t.Fatal("extra field accepted")
 			}
 		})
+	}
+}
+
+func TestSessionReasoningThinkingRestoresAfterAppRestart(t *testing.T) {
+	t.Setenv("SNOW_HOME", t.TempDir())
+	t.Setenv("SNOW_SESSIONS_DIR", filepath.Join(t.TempDir(), "sessions"))
+	remote := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.URL.Path != "/models" {
+			http.NotFound(w, r)
+			return
+		}
+		_, _ = io.WriteString(w, `{"data":[{"id":"active-model","supports_thinking":true,"thinking_levels":["high"]}]}`)
+	}))
+	defer remote.Close()
+	configPath := filepath.Join(t.TempDir(), "config.json")
+	if err := os.WriteFile(configPath, []byte(fmt.Sprintf(`{"providers":{"openai-compatible":{"base_url":%q}}}`, remote.URL)), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	cwd := t.TempDir()
+	open := func() *app.App {
+		a, err := app.New(t.Context(), app.Options{Provider: "openai-compatible", ConfigPath: configPath, Permission: "deny", NoPlugins: true, NoMCP: true, NoSkills: true, CWD: cwd})
+		if err != nil {
+			t.Fatal(err)
+		}
+		return a
+	}
+	first := open()
+	var output bytes.Buffer
+	server := New(t.Context(), first, strings.NewReader(""), &output)
+	before, err := first.SessionReasoning(t.Context(), protocol.RPCSessionReasoningGetParams{SessionID: first.Session.ID()})
+	if err != nil {
+		t.Fatal(err)
+	}
+	params, err := json.Marshal(protocol.RPCSessionReasoningSetParams{Expected: before.RPCSessionReasoningState, Field: "thinking", Value: "high"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := server.handle(t.Context(), Request{Type: "session_reasoning_set", Params: params}); err != nil {
+		t.Fatal(err)
+	}
+	if first.Agent.Thinking() != protocol.ThinkingHigh {
+		t.Fatalf("live thinking = %q", first.Agent.Thinking())
+	}
+	beforeConfig, err := os.ReadFile(configPath)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !bytes.Equal(beforeConfig, []byte(fmt.Sprintf(`{"providers":{"openai-compatible":{"base_url":%q}}}`, remote.URL))) {
+		t.Fatalf("thinking change wrote host configuration: %s", beforeConfig)
+	}
+	// Only conversations with history are listed for reopening.
+	message := protocol.Message{ID: "user-1", Role: protocol.RoleUser, Content: []protocol.ContentBlock{{Type: protocol.BlockText, Text: "hello"}}}
+	if err := first.Session.Append(session.Entry{Type: session.EntryMessage, ID: message.ID, Message: &message}); err != nil {
+		t.Fatal(err)
+	}
+	sessionID := first.Session.ID()
+	if err := first.Close(); err != nil {
+		t.Fatal(err)
+	}
+
+	second := open()
+	defer second.Close()
+	if second.Agent.Thinking() != protocol.ThinkingOff {
+		t.Fatalf("restart did not begin from host default thinking: %q", second.Agent.Thinking())
+	}
+	server = New(t.Context(), second, strings.NewReader(""), &output)
+	openParams, err := json.Marshal(struct {
+		SessionID string `json:"session_id"`
+	}{sessionID})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := server.handle(t.Context(), Request{Type: "session_open", Params: openParams}); err != nil {
+		t.Fatal(err)
+	}
+	if second.Session.ID() != sessionID || second.Agent.Thinking() != protocol.ThinkingHigh {
+		t.Fatalf("reopened session=%q thinking=%q", second.Session.ID(), second.Agent.Thinking())
 	}
 }

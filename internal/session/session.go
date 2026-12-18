@@ -11,7 +11,7 @@ import (
 )
 
 // SessionVersion is the current on-disk schema version.
-const SessionVersion = 12
+const SessionVersion = 13
 
 // Header is the immutable session metadata persisted by built-in stores.
 type Header struct {
@@ -319,19 +319,20 @@ var (
 
 // MemoryStore keeps entries in memory. Path() is empty.
 type MemoryStore struct {
-	mu           sync.RWMutex
-	id           string
-	header       Header
-	entries      []Entry
-	byID         map[string]int
-	tip          string
-	branches     map[string]protocol.SessionBranch
-	threadModes  map[string]protocol.CollaborationMode
-	threadGoals  map[string]*protocol.ThreadGoal
-	goalDeferred map[string]bool
-	subagents    map[string]SubagentRecord
-	activeBranch string
-	closed       bool
+	mu             sync.RWMutex
+	id             string
+	header         Header
+	entries        []Entry
+	byID           map[string]int
+	tip            string
+	branches       map[string]protocol.SessionBranch
+	threadModes    map[string]protocol.CollaborationMode
+	threadSettings map[string]ThreadSettings
+	threadGoals    map[string]*protocol.ThreadGoal
+	goalDeferred   map[string]bool
+	subagents      map[string]SubagentRecord
+	activeBranch   string
+	closed         bool
 }
 
 // ---------------------------------------------------------------------------

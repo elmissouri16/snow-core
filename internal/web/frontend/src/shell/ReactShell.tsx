@@ -7,6 +7,7 @@ import {Settings} from './Settings';
 import {ShellPopup} from './Menu';
 import {DeleteDialog} from './DeleteDialog';
 import {RemoveDialog} from './RemoveDialog';
+import {FolderPicker} from '../workspace/Catalog';
 export interface ReactShellProps {
   bootstrap: ShellBootstrap;
   navigationHost?: HTMLElement;
@@ -37,5 +38,6 @@ export function ReactShell({bootstrap, navigationHost, navigate, command}: React
     {view.menu && <ShellPopup controller={shell} menu={view.menu} />}
     <DeleteDialog controller={shell} />
     <RemoveDialog controller={shell} />
+    <FolderPicker />
   </>;
 }

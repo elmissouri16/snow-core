@@ -95,7 +95,7 @@ $pdf-processing extract the tables from report.pdf
 
 In the optional web manager, installed skills are enabled by default for newly
 registered projects. Starts and resumes inherit the per-project policy without a
-repeated activation checkbox. Use **Settings → Workspaces → Installed skills** to
+repeated activation checkbox. Use the **Skills** toggle under **Settings → Workspaces** to
 disable or re-enable skills for future starts. Settings are shared by this
 manager's paired browsers; changing them does not alter a running worker.
 Archiving/removing the registration clears an explicit opt-out, so restoring or

@@ -143,6 +143,11 @@ func New(opts Options) (*Agent, error) {
 	a.toolStarts = make(map[string]time.Time)
 	a.toolDisplays = make(map[string]toolDisplayState)
 	a.activeSkills = restoreActiveSkills(opts.Session, opts.Registry, opts.ToolHost, opts.SkillNames)
+	if err := a.restoreThreadSettingsLocked(opts.Session); err != nil {
+		a.bus.Close()
+		a.bus.Wait()
+		return nil, fmt.Errorf("agent: restore session settings: %w", err)
+	}
 	if state, ok := opts.Session.(session.ThreadStateStore); ok {
 		if err := state.SetCollaborationMode(mode); err != nil {
 			a.bus.Close()
@@ -318,7 +323,12 @@ func (a *Agent) SetThinking(level protocol.ThinkingLevel) error {
 	if !a.model.SupportsThinkingLevel(parsed) {
 		return unsupportedThinkingError(a.model, parsed)
 	}
+	previous := a.opts.Thinking
 	a.opts.Thinking = parsed
+	if err := a.persistThreadSettingsLocked(); err != nil {
+		a.opts.Thinking = previous
+		return err
+	}
 	return nil
 }
 
@@ -342,7 +352,13 @@ func (a *Agent) SetReasoningSummary(summary protocol.ReasoningSummary) error {
 		a.mu.Unlock()
 		return errors.New("agent: cannot change request settings while an explicit goal run owns the runtime")
 	}
+	previous := a.opts.ReasoningSummary
 	a.opts.ReasoningSummary = parsed
+	if err := a.persistThreadSettingsLocked(); err != nil {
+		a.opts.ReasoningSummary = previous
+		a.mu.Unlock()
+		return err
+	}
 	a.mu.Unlock()
 	return nil
 }
@@ -367,7 +383,13 @@ func (a *Agent) SetTextVerbosity(verbosity protocol.TextVerbosity) error {
 		a.mu.Unlock()
 		return errors.New("agent: cannot change request settings while an explicit goal run owns the runtime")
 	}
+	previous := a.opts.TextVerbosity
 	a.opts.TextVerbosity = parsed
+	if err := a.persistThreadSettingsLocked(); err != nil {
+		a.opts.TextVerbosity = previous
+		a.mu.Unlock()
+		return err
+	}
 	a.mu.Unlock()
 	return nil
 }
@@ -459,6 +481,10 @@ func (a *Agent) setSessionAdmitted(st session.Store, publish bool) error {
 	if _, err := repairInterruptedToolCalls(st, a.opts.Registry); err != nil {
 		a.mu.Unlock()
 		return fmt.Errorf("agent: recover interrupted tool calls: %w", err)
+	}
+	if err := a.restoreThreadSettingsLocked(st); err != nil {
+		a.mu.Unlock()
+		return fmt.Errorf("agent: restore session settings: %w", err)
 	}
 	a.opts.Session = st
 	clear(a.artifactRefs)
@@ -854,4 +880,53 @@ func (a *Agent) SessionIdentity() (id, path string, err error) {
 		return nil
 	})
 	return id, path, err
+}
+
+// threadSettingsLocked projects the live response preferences into the
+// branch-scoped record a session keeps beside its collaboration mode.
+func (a *Agent) threadSettingsLocked() session.ThreadSettings {
+	settings := session.ThreadSettings{Thinking: protocol.NormalizeThinkingLevel(a.opts.Thinking), ReasoningSummary: protocol.NormalizeReasoningSummary(a.opts.ReasoningSummary), TextVerbosity: protocol.NormalizeTextVerbosity(a.opts.TextVerbosity)}
+	if a.opts.PlanThinking != nil {
+		settings.PlanThinking = protocol.NormalizeThinkingLevel(*a.opts.PlanThinking)
+	}
+	return settings
+}
+
+// persistThreadSettingsLocked saves every response preference as one record so
+// a reopened conversation resumes with the same settings. Stores without the
+// capability keep the preferences in memory only. Call with mu held.
+func (a *Agent) persistThreadSettingsLocked() error {
+	store, ok := a.opts.Session.(session.ThreadSettingsStore)
+	if !ok {
+		return nil
+	}
+	return store.SetThreadSettings(a.threadSettingsLocked())
+}
+
+// restoreThreadSettingsLocked applies a session's saved preferences over the
+// startup defaults. Levels the current model does not support are skipped so
+// a saved choice never produces an unsupported request. Call with mu held.
+func (a *Agent) restoreThreadSettingsLocked(st session.Store) error {
+	store, ok := st.(session.ThreadSettingsStore)
+	if !ok {
+		return nil
+	}
+	saved, found, err := store.ThreadSettings()
+	if err != nil || !found {
+		return err
+	}
+	if saved.Thinking != "" && a.model.SupportsThinkingLevel(saved.Thinking) {
+		a.opts.Thinking = protocol.NormalizeThinkingLevel(saved.Thinking)
+	}
+	if saved.PlanThinking != "" && a.model.SupportsThinkingLevel(saved.PlanThinking) {
+		level := protocol.NormalizeThinkingLevel(saved.PlanThinking)
+		a.opts.PlanThinking = &level
+	}
+	if saved.ReasoningSummary != "" {
+		a.opts.ReasoningSummary = protocol.NormalizeReasoningSummary(saved.ReasoningSummary)
+	}
+	if saved.TextVerbosity != "" {
+		a.opts.TextVerbosity = protocol.NormalizeTextVerbosity(saved.TextVerbosity)
+	}
+	return nil
 }

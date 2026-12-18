@@ -1083,11 +1083,12 @@ type SessionIndex interface {
 }
 ```
 
-The current on-disk schema version is 12. Tables include `session_meta`
+The current on-disk schema version is 13. Tables include `session_meta`
 (header, title, provenance), `entries` (append-only messages, compaction
 entries, and branch-local agent turn/step markers), `session_branches` (branch tips
 and lineage), `thread_state`
-(collaboration mode per branch), `thread_goals` and related cost/deferral
+(collaboration mode and saved response preferences per branch, restored on
+reopen without moving the tip), `thread_goals` and related cost/deferral
 tables (persistent Thread Goals), and `subagent_threads` (child topology).
 Forks copy branch state, goal estimates, managed objective resources, and
 subagent topology where applicable. WAL transactions and indexed branch

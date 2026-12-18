@@ -62,6 +62,9 @@ func (s *MemoryStore) ForkBranchWithOptions(opts protocol.BranchForkOptions) (pr
 	}
 	s.branches[branch.ID] = branch
 	s.threadModes[branch.ID] = s.threadModes[sourceID]
+	if settings, ok := s.threadSettings[sourceID]; ok {
+		s.threadSettings[branch.ID] = settings
+	}
 	if goal := s.threadGoals[sourceID]; goal != nil {
 		copy := goal.Clone()
 		copy.BranchID = branch.ID
@@ -131,6 +134,7 @@ func (s *MemoryStore) DeleteBranch(branchID string) error {
 	}
 	delete(s.branches, branchID)
 	delete(s.threadModes, branchID)
+	delete(s.threadSettings, branchID)
 	delete(s.threadGoals, branchID)
 	delete(s.goalDeferred, branchID)
 	return nil
@@ -150,6 +154,7 @@ func (s *MemoryStore) DeleteBranchForRollback(branchID string) error {
 	}
 	delete(s.branches, branchID)
 	delete(s.threadModes, branchID)
+	delete(s.threadSettings, branchID)
 	delete(s.threadGoals, branchID)
 	delete(s.goalDeferred, branchID)
 	return nil

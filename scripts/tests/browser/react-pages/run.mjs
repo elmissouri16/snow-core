@@ -119,7 +119,7 @@ try {
       assert(exceptions.length === 0, `Uncaught browser errors: ${exceptions.join('\n')}`);
       assert(external.length === 0, `Unexpected external requests: ${external.join(', ')}`);
       assert(scripts.includes('/static/generated/app.js') && scripts.includes('/static/app.js'), 'Shipped React module and first-party controller own navigation');
-      assert((shell.match(/<link rel="stylesheet"/g) || []).length === 25, 'Exact 25 production stylesheets retained in exported head order');
+      assert((shell.match(/<link rel="stylesheet"/g) || []).length === 26, 'Exact 26 production stylesheets retained in exported head order');
     });
     console.log(`${assertions} assertions executed; ${failures} failures across ${reports} React page scenarios.`);
     if (evidence) console.log(`Evidence: ${evidence}`);
