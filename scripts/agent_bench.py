@@ -19,6 +19,7 @@ import subprocess
 import sys
 import tempfile
 import time
+from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 from typing import Any
 
@@ -57,6 +58,7 @@ def parse_args() -> argparse.Namespace:
     parser.add_argument("--snow-variant", action="append", default=[], metavar="NAME=CONFIG",
                         help="compare Snow with itself: run once per named config file instead of --agents (repeatable)")
     parser.add_argument("--repetitions", type=int, default=1)
+    parser.add_argument("--jobs", type=int, default=1, help="runs at once; above 1, timings are not comparable")
     parser.add_argument("--timeout", type=int, default=1800, help="agent timeout in seconds")
     parser.add_argument("--verify-timeout", type=int, default=300)
     parser.add_argument("--seed", type=int, default=1)
@@ -218,6 +220,21 @@ def verify_task(task: dict[str, Any], cwd: Path, timeout: int, tasks_dir: Path) 
     return {"exit_code": result["metrics"]["exit_code"], "wall_time_s": result["metrics"]["wall_time_s"], "stderr": result["stderr"][-4000:]}
 
 
+def snow_home() -> Path:
+    return Path(os.environ.get("SNOW_HOME") or Path.home() / ".snow")
+
+
+def disposable_home() -> Path:
+    """Create a Snow home holding only the cached model catalogs.
+
+    Without them Snow does not know which thinking levels a model supports.
+    """
+    home = Path(tempfile.mkdtemp(prefix="snow-agent-bench-home-"))
+    for catalog in (snow_home() / "cache").glob("*-models"):
+        shutil.copytree(catalog, home / "cache" / catalog.name)
+    return home
+
+
 def agent_command(agent: str, args: argparse.Namespace, prompt: str, cwd: Path) -> list[str]:
     tools = [item.strip() for item in args.tools.split(",") if item.strip()]
     if not tools:
@@ -230,7 +247,7 @@ def agent_command(agent: str, args: argparse.Namespace, prompt: str, cwd: Path) 
     effective_prompt = policy + prompt
     if agent == "snow" or agent.startswith("snow:"):
         # Variants run with a disposable home, so only sign-in is shared.
-        auth = Path(os.environ.get("SNOW_HOME") or Path.home() / ".snow") / "auth.json"
+        auth = snow_home() / "auth.json"
         config = ["--config", args.variants[agent.removeprefix("snow:")], "--auth", str(auth)] if ":" in agent else []
         return [
             args.snow_bin, *config, "--mode", "json", "--provider", args.provider,
@@ -282,6 +299,8 @@ def summarize(records: list[dict[str, Any]]) -> list[dict[str, Any]]:
 
 def main() -> int:
     args = parse_args()
+    if args.jobs < 1:
+        raise SystemExit("--jobs must be positive")
     if args.repetitions < 1:
         raise SystemExit("--repetitions must be positive")
     args.tools = ",".join(item.strip() for item in args.tools.split(",") if item.strip())
@@ -307,7 +326,7 @@ def main() -> int:
     logs_root = args.results.parent / (args.results.stem + "-logs")
     logs_root.mkdir(parents=True, exist_ok=True)
 
-    for index, (task, agent, repetition) in enumerate(jobs, 1):
+    def run_job(index: int, task: dict[str, Any], agent: str, repetition: int) -> None:
         run_id = f"{index:04d}-{task['id']}-{agent.replace(':', '-')}-r{repetition}"
         workspace = results_root / run_id
         copy_workspace(source, workspace)
@@ -317,8 +336,8 @@ def main() -> int:
         if args.dry_run:
             print("  "+" ".join(command), flush=True)
             shutil.rmtree(workspace, ignore_errors=True)
-            continue
-        env = {**os.environ, "SNOW_HOME": str(results_root / "snow-home")} if args.variants else None
+            return
+        env = {**os.environ, "SNOW_HOME": str(home)} if home else None
         run = run_process(command, workspace, args.timeout, env)
         verification = verify_task(task, workspace, args.verify_timeout, args.tasks.resolve().parent)
         agent_metrics = run["metrics"]
@@ -344,11 +363,21 @@ def main() -> int:
             record["stdout_file"] = str(stdout_log.relative_to(args.results.parent))
             record["stderr_file"] = str(stderr_log.relative_to(args.results.parent))
         records.append(record)
-        print(f"  success={success} wall={agent_metrics['wall_time_s']:.2f}s tokens={record['usage'].get('total', 0)}", flush=True)
+        print(f"  {run_id} success={success} wall={agent_metrics['wall_time_s']:.2f}s tokens={record['usage'].get('total', 0)}", flush=True)
         if not args.keep_workspaces:
             # Keep logs for failures; successful workspaces are disposable.
             if success:
                 shutil.rmtree(workspace, ignore_errors=True)
+
+    home = disposable_home() if args.variants else None
+    try:
+        with ThreadPoolExecutor(max_workers=args.jobs) as pool:
+            for future in [pool.submit(run_job, index, *job) for index, job in enumerate(jobs, 1)]:
+                future.result()
+    finally:
+        if home:
+            shutil.rmtree(home, ignore_errors=True)
+    records.sort(key=lambda record: record["run_id"])
 
     payload = {
         "schema": 1,
@@ -357,6 +386,7 @@ def main() -> int:
         "tools": args.tools.split(","),
         "seed": args.seed,
         "repetitions": args.repetitions,
+        "jobs": args.jobs,
         "records": records,
         "summary": summarize(records),
     }

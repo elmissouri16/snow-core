@@ -67,9 +67,14 @@ python3 scripts/agent_bench.py \
   --repo benchmarks/finish-check/workspace \
   --snow-variant off=benchmarks/finish-check/off.json \
   --snow-variant on=benchmarks/finish-check/on.json \
-  --model gpt-5.6-sol --repetitions 3 \
+  --provider opencode-go --model deepseek-v4.1-flash --repetitions 3 --jobs 4 \
   --results build/evidence/finish-check.json
 ```
+
+`--jobs` runs several at once; timings are then not comparable. In the December
+2026 runs with `deepseek-v4.1-flash`, the model always ran a command after its
+last edit, so the check never triggered and showed no benefit. It stays off by
+default.
 
 `reference/` holds solutions that pass every hidden test; overlay it on a copy of
 `workspace/` to check the tests themselves.

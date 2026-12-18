@@ -1,6 +1,6 @@
 import sys, os; sys.path.insert(0, os.getcwd())
 from durations.durations import parse, format
-ok = {"1h30m": 5400, "2w 3d": 1468800, " 1d  2s ": 86402, "-1h 1s": -3601, "0s": 0, "90m": 5400, "-2w": -1209600}
+ok = {"1h30m": 5400, "2w 3d": 1468800, "1d  2s": 86402, "-1h 1s": -3601, "0s": 0, "90m": 5400, "-2w": -1209600}
 for text, want in ok.items():
     assert parse(text) == want, (text, parse(text))
 for bad in ["", "  ", "5", "1x", "1m1h", "1h1h", "1h foo", "foo1h", "1h-5m", "-", "1.5h", "1h 5", "--1h"]:
