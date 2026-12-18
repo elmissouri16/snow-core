@@ -7,12 +7,6 @@ also include the generated GitHub comparison for the tagged commit.
 
 ### Added
 
-- On-device dictation in the Web composer: the microphone button now runs the
-  Whistle speech model (Cactus Compute, Apache-2.0) in the browser with
-  WebAssembly instead of the browser's cloud speech service. The host downloads
-  the 17 MB model once, on request, verifies its pinned checksum, and serves
-  it to paired browsers; audio never leaves the device. Dictation stops by
-  itself after a pause.
 - A manager-wide projects folder. Adding a workspace by name alone creates
   that folder under it (default `~/snow-projects`, changeable under Settings →
   Workspaces), the host-folder browser opens there, and the create/clone
@@ -123,9 +117,7 @@ also include the generated GitHub comparison for the tagged commit.
 - Find in conversation: a search bar over the transcript (menu, `/find`, or
   ⌘/Ctrl+F in the chat) with highlighted matches, a match counter, and
   next/previous navigation.
-- Streamed answer text fades in batch by batch instead of popping, and the
-  composer gains a dictation button that uses the browser's speech recognition
-  where it is available on a secure origin such as the local URL.
+- Streamed answer text fades in batch by batch instead of popping.
 - The Web conversation shows what the model is doing while a turn runs:
   "Thinking…" with animated dots and elapsed seconds while the model reasons,
   "Reading a file…", "Running a command…" and similar labels during tool calls,

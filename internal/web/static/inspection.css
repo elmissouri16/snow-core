@@ -154,7 +154,7 @@
 .canvas-title { display: flex; align-items: center; gap: 10px; flex: 1; min-width: 0; }
 .canvas-label { font-weight: 600; }
 .canvas-live { display: inline-flex; align-items: center; gap: 6px; font-size: 11px; color: var(--success); }
-.canvas-live i { width: 7px; height: 7px; border-radius: 50%; background: currentColor; animation: snow-mic-pulse 1.4s ease-in-out infinite; }
+.canvas-live i { width: 7px; height: 7px; border-radius: 50%; background: currentColor; animation: snow-pulse 1.4s ease-in-out infinite; }
 .canvas-auto { display: flex; align-items: center; gap: 6px; margin: 0; font-size: 11px; font-weight: 400; color: var(--muted); white-space: nowrap; }
 .canvas-auto input { width: 14px; height: 14px; min-height: 14px; margin: 0; }
 .canvas-heading .icon-button { width: 30px; height: 30px; min-height: 30px; padding: 5px; }

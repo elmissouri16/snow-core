@@ -427,25 +427,6 @@ Matches in the loaded messages are highlighted, the bar shows "3 of 12",
 Enter and Shift+Enter step through them, and Escape closes it. It searches
 what is on screen, not the whole saved session.
 
-#### Dictation
-
-The microphone button in the composer dictates into the draft with the
-Whistle speech model (Cactus Compute, Apache-2.0) running **inside the
-browser** with WebAssembly, so audio never leaves the device and no cloud
-speech service is involved. English, German, French, Spanish, Italian, Dutch
-and Polish are recognized automatically.
-
-The first click asks to download the 17 MB model. The host, not the browser,
-fetches it once from huggingface.co, verifies its pinned checksum, keeps it in
-the manager directory, and serves it to every paired browser; browsers cache
-it after the first load. Nothing is downloaded until you confirm. While you
-speak, confirmed words land in the draft and the current phrase follows them.
-Dictation stops by itself after about four seconds of silence once you have
-said something (twelve seconds if nothing was heard), or click the button
-again to stop early. The button is absent where the origin is not
-a secure context (the trusted-LAN URL) or the browser lacks WebAssembly
-workers or microphone capture.
-
 #### Live turn indicator
 
 While a turn runs, the line above the composer says what the worker is doing:
