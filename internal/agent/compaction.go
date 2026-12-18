@@ -660,6 +660,7 @@ func (a *Agent) RunMailbox(ctx context.Context) (retErr error) {
 	a.toolDisplays = make(map[string]toolDisplayState)
 	a.repeatedTool = repeatedToolCallState{}
 	a.progress = progressGuard{}
+	a.finish = finishCheck{}
 	a.turnToolCalls = 0
 	a.turnUsage = protocol.Usage{}
 	a.usageSet = false

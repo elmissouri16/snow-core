@@ -98,6 +98,9 @@ type Options struct {
 	Model                     protocol.Model
 	MaxTurns                  int // 0 = unlimited
 	CallLimit                 int // max tool calls per turn (0 = unlimited)
+	// FinishCheck asks once for verification when a turn would end with file
+	// changes that no successful command followed.
+	FinishCheck bool
 	// Thinking level forwarded to providers that support reasoning effort.
 	Thinking protocol.ThinkingLevel
 	// ReasoningSummary and TextVerbosity are forwarded to adapters that support
@@ -200,6 +203,7 @@ type Agent struct {
 	// one admitted run. It is advisory only and resets for each fresh user turn.
 	repeatedTool          repeatedToolCallState
 	progress              progressGuard
+	finish                finishCheck
 	turnToolCalls         int
 	turnUsage             protocol.Usage
 	usageSet              bool

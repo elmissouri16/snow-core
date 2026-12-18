@@ -866,6 +866,7 @@ func (a *Agent) executeOne(ctx context.Context, cb protocol.ContentBlock, parent
 		out = tr.Content
 	}
 	a.observeToolProgress(cb.Name, rawArgs, out, tr.IsError, time.Since(started))
+	a.observeFinishCheck(cb.Name, out, tr.IsError)
 	out = a.spillToolResult(ctx, cb.Name, cb.ToolCallID, out, tr.Details)
 	msg := protocol.NewToolResultMessage(newID(), parent, cb.ToolCallID, cb.Name, out, tr.IsError)
 	msg.PluginTransforms = pluginChanges

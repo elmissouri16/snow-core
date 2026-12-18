@@ -354,6 +354,8 @@ events and never drive the loop themselves.
     or a new file change clears the streak, waiting tools and calls of 5 seconds
     or longer never count, and queued user input starts fresh. The model is
     reminded at 3 and 7 stale steps; the turn stops with an error at 10.
+    With `finish_check` enabled, a natural stop with unverified file changes
+    continues once with a verification reminder before queued follow-ups run.
 12. The agent owns one structured provider-retry episode. Adapters classify
     temporary outage/throttle failures and expose `Retry-After` but do not
     schedule transient retries; ChatGPT retains only its guarded 401 refresh.

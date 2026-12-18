@@ -456,6 +456,9 @@ func (a *Agent) run(ctx context.Context) error {
 		if reminder := a.takeRepeatedToolReminder(); reminder != "" {
 			internalContext = append(internalContext, protocol.InternalContextFragment{Source: "loop-guard", Text: reminder})
 		}
+		if a.takeFinishCheck() {
+			internalContext = append(internalContext, protocol.InternalContextFragment{Source: "finish-check", Text: finishCheckText})
+		}
 		if retryRecovery {
 			internalContext = append(internalContext, protocol.InternalContextFragment{Source: "provider-recovery", Text: "The previous provider response was interrupted. Continue from the durable conversation and tool results. Do not assume unrecorded work completed, and do not repeat completed side effects unless the recorded result proves a retry is needed."})
 		}
@@ -662,6 +665,11 @@ func (a *Agent) run(ctx context.Context) error {
 			return nil
 		}
 		canContinue := a.opts.MaxTurns == 0 || turn < a.opts.MaxTurns
+		if stop == protocol.StopStop && canContinue && a.requestFinishCheck() {
+			// Keep queue admission open and leave follow-ups queued: the turn is
+			// not finished until the reminder has been answered.
+			naturalStop = false
+		}
 		queued, ok, limited := a.takeQueuedInput(naturalStop, canContinue)
 		if limited {
 			a.publish(protocol.AgentEvent{Type: protocol.EvError, Message: "max turns reached"})
@@ -800,6 +808,7 @@ func (a *Agent) deliverQueuedInput(ctx context.Context, item protocol.QueuedInpu
 	a.turnPlanSeen = false
 	a.repeatedTool = repeatedToolCallState{}
 	a.progress = progressGuard{}
+	a.finish = finishCheck{}
 	a.mu.Unlock()
 	a.publish(protocol.AgentEvent{Type: protocol.EvSessionUpdated})
 	if err := a.activateExplicitSkillMentions(ctx, item.Text); err != nil {

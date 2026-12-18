@@ -7,6 +7,9 @@ also include the generated GitHub comparison for the tagged commit.
 
 ### Added
 
+- Optional `finish_check` setting. When a turn would end with file changes that
+  no successful command followed, Snow asks the model once to check its work
+  against the request. Off by default.
 - A manager-wide projects folder. Adding a workspace by name alone creates
   that folder under it (default `~/snow-projects`, changeable under Settings →
   Workspaces), the host-folder browser opens there, and the create/clone
