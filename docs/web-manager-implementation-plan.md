@@ -54,12 +54,30 @@ runtime-only responsive matrix passes 84 reports.
 | Work | Next action / completion boundary |
 |---|---|
 | Private remote operation (Phase 4) | Ordinary unconfigured `snow --mode web` now selects the first active private IPv4 address (otherwise an IPv6 ULA), binds both it and `127.0.0.1` on port 7331, and serves the shared manager directly on both exact origins with pairing and no certificate/proxy/setup step. Local and LAN origins use separate exact Host/Origin boundaries and host-only cookie names; offline hosts serve loopback directly. This transport is explicitly unencrypted and unsupported on public networks. TLS, certificate/CA, saved-profile, DNS-origin, trusted-proxy, Tailscale forwarding, browser API-key entry, and hidden network overrides were removed. Wildcard/public/DNS listeners remain unavailable. Complete real same-LAN phone/desktop and Tailscale acceptance before release claims. |
-| Resource limits and recovery | Focused acceptance now covers two independently active project workers and proves that one worker's crash leaves the other's original instance, pending approval and live control path usable through definitive completion. The production-browser workflow exercises the same behavior earlier in its sequence, but its complete gate is currently blocked by BUG-243 during a later recovery scenario. Finish the Phase 4 aggregate-admission, slow-client, process/stream bounds, manager-death and restart-reconciliation acceptance work. Preserve the current two-live-project cap and never replay prompts, approvals or uncertain jobs automatically. Existing local guards are not proof of the complete remote reliability gate. |
+| Resource limits and recovery | Focused acceptance now covers two independently active project workers and proves that one worker's crash leaves the other's original instance, pending approval and live control path usable through definitive completion. BUG-243, which blocked the complete production-browser gate, is resolved. Finish the Phase 4 aggregate-admission, slow-client, process/stream bounds, manager-death and restart-reconciliation acceptance work. Preserve the current two-live-project cap and never replay prompts, approvals or uncertain jobs automatically. Existing local guards are not proof of the complete remote reliability gate. |
 | Frontend migration/coverage reconciliation | The production frontend now uses React islands plus the first-party bounded `SnowNavigation` controller; the former third-party navigation runtime and retired classic scripts are removed. Continue auditing browser and source-extractor entrypoints for React parity, and map production-manager coverage for grouped cross-project navigation/lifecycle and committed workspace New/Stop/removal journeys. Component/exported-page fixtures alone do not certify those mutations. See [frontend boundaries](web-frontend.md). |
 | Known reproducible defects | BUG-086, BUG-175, [BUG-180](bugs.md#bug-180-sidebar-navigation-and-row-controls-lose-focus-and-list-state) and BUG-218 are resolved. Continue treating the complete eight-report permission/sidebar matrix as the regression boundary for React navigation focus and retained state. |
 | Capabilities not delivered by this increment | Automatic worker recovery and saved media rendering remain planned. Provider sign-in is now delivered through the activated worker (`auth_*` RPC): device code on both origins, browser OAuth and API-key entry on loopback only. A read-only Canvas pane shows files the agent writes during a turn. Worktree forks, general Git writes, editors, PTYs, preview fleets and workspace destruction are not provided by the current manager; several require separate scope approval rather than filling in a missing button. |
 | Release and real-environment acceptance | Run the reusable CI gate and the canonical [release runbook](releases.md#next-release-runbook), including changelog/artifacts and secret-free manual provider smoke. Real private-network phone/desktop journeys, other browser-engine/device acceptance and release approval are not established by loopback fixtures. Do not publish or move a tag as part of this checkpoint. |
 | Running-manager adoption | The latest UI was built and installed locally, but the already-running manager was not restarted. Restart it explicitly and refresh the browser when it is safe to interrupt its work. A Git commit or binary replacement alone does not update a running process. |
+
+### Terminal features missing from the web
+
+Checked against the code on 2026-12-19. Everything in the October web parity
+work is merged, except multiple ChatGPT accounts, which was removed on purpose.
+
+| Missing | What exists today |
+|---|---|
+| Undo file changes (`/rewind`) | The RPC commands `file_rewind_list`, `file_rewind_preview` and `file_rewind_commit` exist; the web does not call them. |
+| Control subagents: message, interrupt, resume, close | `/agent` opens a read-only live view. |
+| Fork into a Git worktree | Conversation forks work; worktree forks need separate scope approval. |
+| Switch the shell sandbox on or off, or see whether it is active | Workers read the global `sandbox` setting. The setting has not been tested in a browser. |
+| Clear active skills (`/skills clear`) | Skills can be browsed and mentioned. |
+| Edit shortcuts (`/keybindings`) and use custom themes | The web has its own light and dark appearance. |
+| Check for and install Snow updates | Terminal and `snow` command only. |
+| Plugins and debug capture | Left out by design; `/plugins` and `/debug` explain why. |
+
+Suggested order: file rewind, then sandbox status, then subagent controls.
 
 ### Verification boundary
 
@@ -100,8 +118,8 @@ intermittent [BUG-221](bugs.md#bug-221-worker-loss-project-operation-fixture-lea
 These checks do not retroactively rerun every browser suite or establish race,
 live-provider, physical-device, reusable-CI or release acceptance for this exact
 checkpoint. The full race suites, standalone SDK example, vulnerability scan and
-complete browser suite were not rerun during commit preparation. BUG-218 remains
-open despite subsequent passing Go runs; its failing response was not captured.
+complete browser suite were not rerun during commit preparation. BUG-218 and
+BUG-221 have since been resolved.
 
 ## Current implementation status
 
