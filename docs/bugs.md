@@ -1,5 +1,15 @@
 # Known bugs
 
+## BUG-279: Snow processes that start together can fail with "database is locked"
+
+- **Status:** Resolved — verified by starting real Snow processes together.
+- **Severity:** Medium
+- **Surface:** Creating a saved session (`internal/session/sqlite_open_schema.go`), most visible in ACP clients that start one Snow process per thread.
+- **Evidence:** With six `snow acp` processes creating sessions in one project at the same moment, 5 of 900 failed at once with `session: sqlite ping: database is locked (5) (SQLITE_BUSY)`. SQLite can skip `busy_timeout` while it switches a database to WAL, so a brief lock held by another process fails the open. Which access by the other process holds the lock was not traced.
+- **Impact:** The new conversation is not created. Trying again works.
+- **Resolution:** Opening a session database retries for up to five seconds while SQLite reports it as busy.
+- **Verification:** The same 900 starts succeed, and `TestNewSQLiteStoreWaitsForLockedFile` fails without the retry.
+
 ## BUG-278: Go tests save sessions in the developer's real history
 
 - **Status:** Resolved — verified by counting stored sessions around a full test run.

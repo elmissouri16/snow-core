@@ -6,6 +6,7 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/elmissouri16/snow-core/pkg/protocol"
 )
@@ -435,6 +436,39 @@ func TestFileIndexListIsReadOnlyAndKeepsRootOnlyFile(t *testing.T) {
 	if err := ro.QueryRow(`PRAGMA journal_mode`).Scan(&mode); err != nil || strings.ToLower(mode) != "delete" {
 		t.Fatalf("journal mode=%q err=%v", mode, err)
 	}
+}
+
+// SQLite can report a locked file at once, without its busy timeout, while it
+// switches a database to WAL.
+func TestNewSQLiteStoreWaitsForLockedFile(t *testing.T) {
+	cwd := t.TempDir()
+	path := filepath.Join(t.TempDir(), "new.db")
+	store, err := NewSQLiteStore(path, cwd, Options{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	store.deleteIfEmpty = false
+	if _, err := store.db.Exec(`PRAGMA journal_mode=DELETE`); err != nil {
+		t.Fatal(err)
+	}
+	if err := store.Close(); err != nil {
+		t.Fatal(err)
+	}
+	other, err := sql.Open("sqlite", sqliteExistingDSN(path))
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer other.Close()
+	other.SetMaxOpenConns(1)
+	if _, err := other.Exec(`BEGIN IMMEDIATE`); err != nil {
+		t.Fatal(err)
+	}
+	time.AfterFunc(200*time.Millisecond, func() { _, _ = other.Exec(`ROLLBACK`) })
+	store, err = NewSQLiteStore(path, cwd, Options{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	_ = store.Close()
 }
 
 func TestFileIndexListsGoalOnlySession(t *testing.T) {
