@@ -7,6 +7,11 @@ also include the generated GitHub comparison for the tagged commit.
 
 ### Added
 
+- Optional `sandbox` setting for macOS. Shell commands can then write only to
+  the project and temporary folders, cannot read known credentials, and have no
+  internet access, so `ask` mode runs them without a prompt. A command that
+  needs more must give a reason and be approved, in `allow` mode too. No virtual
+  machine is involved. Off by default.
 - `/rewind` undoes file changes made by Snow's `write` and `edit` tools since a
   chosen turn, with a preview first. Files changed by anything else are kept,
   and a rewind can be undone. RPC clients get `file_rewind_list`,

@@ -555,6 +555,30 @@ Remembered session approvals and static Bash analysis are conveniences, not
 containment. A permission decision authorizes the classified operation; it does
 not make a command, extension, endpoint, or model response trustworthy.
 
+### Confine shell commands on macOS
+
+The optional [`sandbox` setting](configuration.md#sandbox-shell-commands-on-macos)
+makes macOS enforce limits on `bash` and `process_start` commands and everything
+they start. It protects against commands that a model runs by mistake or after
+prompt injection. Static analysis and hard denials still run first.
+
+It does not confine Snow, plugins, MCP servers, or approved commands that run
+outside it. These gaps remain inside it:
+
+- Project files are writable. A changed `Makefile`, test, package script, editor
+  task, or repository nested in a subfolder runs unconfined if you later run it
+  yourself. Review changes first.
+- Services on this computer are reachable, including a local proxy that forwards
+  to the internet. Programs listening on a local port must authenticate callers.
+- `/tmp` is shared with other programs.
+- Only known credential files are unreadable. Add others with
+  `shell_protected_paths`. Environment variables are passed through.
+- Output returns to the model provider, as with every tool.
+
+Apple has deprecated the `sandbox-exec` command that starts it, though macOS
+still ships it. Treat this as a strong safeguard rather than a replacement for a
+separate machine when running hostile code.
+
 ## Review project trust
 
 Snow asks before loading project-local `.snow/config.json`, theme, keybinding,

@@ -110,3 +110,20 @@ and see only the printed result. With `deepseek-v4.1-flash`, 24 runs per setting
 
 The target was 15% fewer tokens than normal. Bash can already search and filter
 in one call. A setup with many MCP tools was not tested.
+
+## Shell sandbox, December 2026
+
+The finish-check and codebase-lookup tasks, once each in `ask` mode with
+`deepseek-v4.1-flash`. A driver approved requests, choosing **Allow this scope**
+whenever it was offered, and refused requests to leave the sandbox.
+
+| Setting | Passed | Approvals asked | For shell commands | Asked to leave the sandbox |
+|---|---|---|---|---|
+| Sandbox off | 16/16 | 121 | 103 | not applicable |
+| Sandbox on | 15/16 | 17 | 0 | 0 |
+
+The target was half the approvals with no fewer passes. Approvals fell 86%. The
+passes missed by one: `versions` returned a wrong answer with the sandbox on. It
+also failed in earlier runs without a sandbox, so one run each cannot show
+whether the sandbox mattered. These tasks need no packages or network, so they
+say nothing about how often real work asks to leave.

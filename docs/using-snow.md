@@ -183,7 +183,9 @@ Use `/allow`, `/allow always`, or `/deny` only for the permission request that
 is currently visible. The shell permission picker names these choices **Allow once**,
 **Allow this scope**, and **Deny** when static effects are rememberable. Its
 prompt shows inferred operations and paths and warns that approved shell commands run as
-an unrestricted host process. Both `bash` and `process_start` use this preflight.
+an unrestricted host process. With the
+[macOS sandbox](configuration.md#sandbox-shell-commands-on-macos) on, only
+commands that ask to leave it are shown. Both `bash` and `process_start` use this preflight.
 Dynamic or unknown requests cannot be remembered; reusable scopes include the
 exact command, working directory, environment digest, and current policy. Review the command and requested effects before approving them;
 static analysis cannot see operations hidden inside an external executable.

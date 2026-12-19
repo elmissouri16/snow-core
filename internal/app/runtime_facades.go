@@ -704,6 +704,9 @@ func (a *App) Close() error {
 			errs = append(errs, err)
 		}
 	}
+	if err := a.shellSandbox.Box.Close(); err != nil {
+		errs = append(errs, err)
+	}
 	if a.toolGuard != nil {
 		if err := a.toolGuard.Close(); err != nil {
 			errs = append(errs, err)

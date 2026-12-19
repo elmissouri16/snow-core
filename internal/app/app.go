@@ -95,6 +95,7 @@ type App struct {
 	cwd                  string
 	userInput            *userinput.Broker
 	toolGuard            *builtin.PathGuard
+	shellSandbox         builtin.ShellSandbox
 	sessionHistory       *builtin.SessionBinding
 	sessionQuery         *session.QueryEngine
 	artifacts            artifact.Store

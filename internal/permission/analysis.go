@@ -55,6 +55,9 @@ type Analysis struct {
 	Rememberable bool
 	ScopeKey     string
 	ScopeLabel   string
+	// Sandboxed and NeedsApproval carry the request fields of the same name.
+	Sandboxed     bool
+	NeedsApproval bool
 }
 
 // PolicyDecision is the non-interactive hard-policy result.

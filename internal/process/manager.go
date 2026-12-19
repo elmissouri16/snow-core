@@ -9,6 +9,7 @@ import (
 	"encoding/hex"
 	"errors"
 	"fmt"
+	"os/exec"
 	"regexp"
 	"slices"
 	"sync"
@@ -55,6 +56,8 @@ type StartRequest struct {
 	Command   string
 	Name      string
 	Readiness *ReadinessRequest
+	// Prepare optionally adjusts the command just before it starts.
+	Prepare func(*exec.Cmd)
 }
 
 type ReadinessRequest struct {
@@ -219,6 +222,7 @@ func (m *Manager) Start(ctx context.Context, req StartRequest, progress func(str
 		name = "process-" + id[len(id)-8:]
 	}
 	record := newRuntimeProcess(id, name, m.opts.CWD, req.Command, m.opts.RetainedOutputBytes)
+	record.prepare = req.Prepare
 
 	if progress != nil {
 		progress("starting process")

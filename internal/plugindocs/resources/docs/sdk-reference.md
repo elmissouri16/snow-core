@@ -650,8 +650,8 @@ command alive across later prompts until `process_stop`, process exit, session
 switch, or normal app shutdown. Session switching stops and clears every managed
 process before binding the new session. Handles are runtime-local and crashes
 cannot guarantee cleanup.
-Snow has no built-in process sandbox; use external isolation when containment is
-required. Subagents share filesystem and process side effects but do not receive
+Only shell commands can be confined, through the global macOS `sandbox` setting;
+use external isolation when the process itself needs containment. Subagents share filesystem and process side effects but do not receive
 the managed-process tools in v1. Project trust controls input loading, not
 containment.
 

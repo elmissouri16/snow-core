@@ -18,6 +18,7 @@ type runtimeProcess struct {
 	sessionID string
 	cwd       string
 	command   string
+	prepare   func(*exec.Cmd)
 	cmd       *exec.Cmd
 	output    *outputRing
 	done      chan struct{}
@@ -46,6 +47,9 @@ func (p *runtimeProcess) start() error {
 	cmd.Dir = p.cwd
 	cmd.Stdout = p.output
 	cmd.Stderr = p.output
+	if p.prepare != nil {
+		p.prepare(cmd)
+	}
 	if err := procgroup.Configure(cmd); err != nil {
 		return err
 	}

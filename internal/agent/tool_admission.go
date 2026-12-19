@@ -68,7 +68,7 @@ func (a *Agent) admitTool(ctx context.Context, name, callID string, raw json.Raw
 		Tool: name, Args: raw, Paths: paths, Risk: risk, Agent: a.opts.Identity.Clone(),
 		Reason: analysis.Summary, Effects: slices.Clone(analysis.Effects), Capabilities: slices.Clone(analysis.Capabilities),
 		Unknown: analysis.Unknown, Rememberable: analysis.Rememberable, ScopeKey: analysis.ScopeKey, ScopeLabel: analysis.ScopeLabel,
-		Plugin: origin,
+		Plugin: origin, Sandboxed: analysis.Sandboxed, NeedsApproval: analysis.NeedsApproval,
 	}
 	if origin != nil {
 		// Keep exact host arguments and existing analysis scope, but never reuse
@@ -101,6 +101,9 @@ func (a *Agent) admitTool(ctx context.Context, name, callID string, raw json.Raw
 		return nil, fmt.Errorf("Permission denied: %w", err)
 	}
 	if allowed != permission.DecisionAllow && allowed != permission.DecisionAllowSession && allowed != permission.DecisionAllowAlways {
+		if req.NeedsApproval {
+			return nil, fmt.Errorf("Permission denied: running outside the sandbox was not approved")
+		}
 		return nil, fmt.Errorf("Permission denied: denied by permission policy")
 	}
 	if err := ctx.Err(); err != nil {

@@ -1818,7 +1818,10 @@ A client resolves them with `permission_reply` (decision `allow`,
 ```
 
 Remaining security invariants are preserved: the service is deny-by-default,
-reads never ask, and allow/deny modes never consult a broker. Raw RPC `ask`
+reads never ask, and allow/deny modes never consult a broker. The exception is
+the global `sandbox` setting: a shell command that leaves the sandbox, or any
+shell command when the sandbox cannot start, also asks in allow mode, and its
+`reason` starts with `Outside the sandbox:` in the first case. Raw RPC `ask`
 deliberately enables manual replies and blocks until the trusted host resolves
 the request, cancels the prompt, or closes the transport. `allow_session` and
 `allow_always` are remembered for the remainder of the session using the

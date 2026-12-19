@@ -6,6 +6,7 @@ import (
 	jsonv2 "encoding/json/v2"
 	"errors"
 	"fmt"
+	"os/exec"
 	"slices"
 	"time"
 
@@ -32,7 +33,7 @@ func RegisterProcessTools(reg tools.Registry, manager *managedprocess.Manager, o
 		opts = options[0]
 	}
 	descriptors := []tools.ToolDescriptor{
-		processDescriptor(&processStartTool{manager: manager, roots: slices.Clone(opts.Roots), protectedPaths: slices.Clone(opts.ShellProtectedPaths)}, permission.RiskExec),
+		processDescriptor(&processStartTool{manager: manager, roots: slices.Clone(opts.Roots), protectedPaths: slices.Clone(opts.ShellProtectedPaths), sandbox: opts.Sandbox}, permission.RiskExec),
 		processDescriptor(&processStatusTool{manager: manager}, permission.RiskRead),
 		processDescriptor(&processLogsTool{manager: manager}, permission.RiskRead),
 		processDescriptor(&processStopTool{manager: manager}, permission.RiskExec),
@@ -62,19 +63,20 @@ func processDescriptor(tool tools.Tool, risk permission.Risk) tools.ToolDescript
 type processStartTool struct {
 	manager               *managedprocess.Manager
 	roots, protectedPaths []string
+	sandbox               ShellSandbox
 }
 
 type processStartArgs struct {
 	Command   string                           `json:"command"`
 	Name      string                           `json:"name,omitempty"`
 	Readiness *managedprocess.ReadinessRequest `json:"readiness,omitempty"`
+	// OutsideReason asks to run outside the sandbox.
+	OutsideReason string `json:"outside_sandbox_reason,omitempty"`
 }
 
 func (t *processStartTool) Schema() tools.ToolSchema {
-	return tools.ToolSchema{
-		Name:        "process_start",
-		Description: "Prefer this for development servers, preview servers, watchers, background workers, and other long-running commands. Starts one managed non-interactive POSIX-shell command in the active session. It persists across turns; Snow stops the managed process group on session switch or shutdown. Use a stable name. Do not background or detach the command: this convention is not validated, and detached descendants may escape management. A stable startup log marker is sufficient readiness evidence; prefer log readiness and do not reconfirm it with TCP or HTTP.",
-		Parameters: json.RawMessage(`{
+	description, parameters := t.sandbox.describe("Prefer this for development servers, preview servers, watchers, background workers, and other long-running commands. Starts one managed non-interactive POSIX-shell command in the active session. It persists across turns; Snow stops the managed process group on session switch or shutdown. Use a stable name. Do not background or detach the command: this convention is not validated, and detached descendants may escape management. A stable startup log marker is sufficient readiness evidence; prefer log readiness and do not reconfirm it with TCP or HTTP.",
+		json.RawMessage(`{
   "type":"object",
   "additionalProperties":false,
   "required":["command"],
@@ -90,8 +92,8 @@ func (t *processStartTool) Schema() tools.ToolSchema {
       ]
     }
   }
-}`),
-	}
+}`))
+	return tools.ToolSchema{Name: "process_start", Description: description, Parameters: parameters}
 }
 
 func (t *processStartTool) Run(ctx context.Context, args json.RawMessage, host tools.ToolHost) (tools.ToolResult, error) {
@@ -99,7 +101,9 @@ func (t *processStartTool) Run(ctx context.Context, args json.RawMessage, host t
 	if err := jsonv2.Unmarshal(args, &input); err != nil {
 		return tools.ErrorResult(fmt.Errorf("process_start: invalid arguments: %w", err)), nil
 	}
-	state, err := t.manager.Start(ctx, managedprocess.StartRequest{Command: input.Command, Name: input.Name, Readiness: input.Readiness}, func(message string) {
+	state, err := t.manager.Start(ctx, managedprocess.StartRequest{Command: input.Command, Name: input.Name, Readiness: input.Readiness, Prepare: func(cmd *exec.Cmd) {
+		t.sandbox.confine(cmd, input.OutsideReason)
+	}}, func(message string) {
 		emitProgress(host, message, false, false)
 	})
 	if err != nil {

@@ -19,6 +19,7 @@ type Options struct {
 	// BashTimeout caps bash execution. 0 means default.
 	BashTimeout         time.Duration
 	ShellProtectedPaths []string
+	Sandbox             ShellSandbox
 	SearchPolicy        config.EffectiveSearchPolicy
 	// Roots are the allowed path roots for file tools. If empty, file tools
 	// are created without a guard and use host roots at call time.
@@ -46,6 +47,7 @@ func RegisterBuiltins(reg tools.Registry, opts Options) error {
 	edit := NewEdit(guard)
 	bash := NewBash()
 	bash.ProtectedPaths = slices.Clone(opts.ShellProtectedPaths)
+	bash.Sandbox = opts.Sandbox
 	grep := NewGrep(guard)
 	grep.Policy = opts.SearchPolicy
 	glob := NewGlob(guard)

@@ -231,6 +231,7 @@ type Config struct {
 	FixedContextBudgetPercent int                                    `json:"fixed_context_budget_percent,omitzero"`
 	SystemPromptFile          string                                 `json:"system_prompt_file,omitempty"`
 	FinishCheck               bool                                   `json:"finish_check,omitempty"`
+	Sandbox                   bool                                   `json:"sandbox,omitempty"` // global-only: a project must not switch it off
 	Providers                 map[string]ProviderConfig              `json:"providers,omitempty"`
 	TUI                       TUIConfig                              `json:"tui,omitzero"`
 	Debug                     DebugConfig                            `json:"debug,omitzero"`

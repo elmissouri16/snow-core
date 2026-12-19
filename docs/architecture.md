@@ -70,9 +70,10 @@ keeps UI dependencies out of core packages.
 
 - No graphical dependencies or Electron contract in the agent core. The
   optional web surface stays outside it and reuses RPC rather than agent logic.
-- No built-in process or per-extension sandbox. Bash, Go plugins, stdio
-  MCP servers, and subagents execute with the user's OS privileges; operators
-  provide external containment when needed.
+- No whole-process or per-extension sandbox. Go plugins, stdio MCP servers, and
+  subagents execute with the user's OS privileges; operators provide external
+  containment when needed. The optional macOS sandbox confines only `bash` and
+  `process_start` commands. A virtual machine backend is out of scope.
 - No general memory database. Prior-session reference is deliberately narrower
   than a general memory product.
 - No autonomous multi-agent workflow engine. Subagent orchestration is optional,
@@ -187,6 +188,7 @@ keeps UI dependencies out of core packages.
 | `internal/plan` | Plan collaboration-mode contract and parser |
 | `internal/tempfile` | Crash-orphaned atomic-write cleanup |
 | `internal/userinput` | Model-requested host-question coordination |
+| `internal/sandbox` | Optional macOS Seatbelt confinement for shell commands |
 | `internal/worktree` | Detached clean Git-worktree fork utility |
 | `pkg/plugin` | Dependency-light public extension contract |
 | `pkg/mcp` | Dependency-light public MCP server config/status |
@@ -1749,10 +1751,18 @@ installed/explicit Snow binary. Go hosts should prefer `pkg/snowsdk`. See
 
 ## Security model
 
-Snow, Bash, plugins, stdio MCP servers, and every subagent run with the user's
-OS privileges. Snow has no built-in process sandbox; operators requiring
-containment must run the harness inside an external container, VM, or suitable
-OS policy.
+Snow, plugins, stdio MCP servers, and every subagent run with the user's OS
+privileges, as do shell commands by default. Operators requiring containment of
+the harness itself must run it inside an external container, VM, or suitable OS
+policy.
+
+With global `sandbox: true` on macOS, `internal/sandbox` builds one Seatbelt
+profile per app from the canonical project root and its verified Git metadata,
+self-checks it at startup, and rewrites `bash` and `process_start` commands to
+start under `sandbox-exec`. Tool preflight marks each request `Sandboxed` (ask
+mode runs it without a prompt) or `NeedsApproval` (allow mode asks too), so the
+permission service stays authoritative. If the sandbox cannot start, every
+command needs approval. See [the threat model](security.md#confine-shell-commands-on-macos).
 
 Subagents share cwd, filesystem, and process side effects and incur separate
 model usage. Parallel mutation can conflict; `general` and `implementer` roles
@@ -2272,7 +2282,7 @@ that is fully covered elsewhere is referenced rather than repeated.
 | Sessions | Snow-owned pure-Go SQLite tree (schema version 12) |
 | TUI | Charmbracelet Bubble Tea |
 | SDK | `pkg/snowsdk` running the same core as the CLI |
-| Process isolation | No built-in process or per-extension sandbox; use external containment when required |
+| Process isolation | Optional macOS Seatbelt sandbox for shell commands; no whole-process or per-extension sandbox |
 | Subagents | Optional, root-scoped, Codex-V2-style, built from the ordinary agent loop |
 
 ### Research notes

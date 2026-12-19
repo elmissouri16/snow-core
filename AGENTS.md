@@ -99,9 +99,11 @@ web manager → client boundary → RPC workers → app (explicit activation onl
 
 ## Security constraints
 
-- Snow, model-facing Bash, plugins, stdio MCP servers, and subagents run with
-  the user's OS privileges. Snow has no built-in process sandbox; external
-  containment is the operator's responsibility.
+- Snow, plugins, stdio MCP servers, and subagents run with the user's OS
+  privileges, and so do shell commands unless the optional macOS `sandbox`
+  setting confines them. Nothing else is confined; external containment is the
+  operator's responsibility. Every rule in `internal/sandbox` needs a test that
+  attempts the escape it prevents.
 - Permission gates remain authoritative. Headless `ask` without an explicit
   trusted SDK/RPC broker must fail closed; use `deny` unless a caller
   deliberately grants greater authority.

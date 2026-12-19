@@ -30,6 +30,8 @@ type Bash struct {
 	MaxOutputBytes int
 	// ProtectedPaths adds operator-owned protected shell resources.
 	ProtectedPaths []string
+	// Sandbox confines commands when the operator enabled it.
+	Sandbox ShellSandbox
 	// Timeout caps execution. Defaults to 5m.
 	Timeout time.Duration
 }
@@ -43,22 +45,21 @@ func NewBash() *Bash {
 type bashArgs struct {
 	Command   string `json:"command"`
 	TimeoutMS *int   `json:"timeout_ms"`
+	// OutsideReason asks to run outside the sandbox.
+	OutsideReason string `json:"outside_sandbox_reason"`
 }
 
 // Schema implements tools.Tool.
 func (b *Bash) Schema() tools.ToolSchema {
-	return tools.ToolSchema{
-		Name:        "bash",
-		Description: shellDescription(),
-		Parameters: json.RawMessage(`{
+	description, parameters := b.Sandbox.describe(shellDescription(), json.RawMessage(`{
   "type": "object",
   "required": ["command"],
   "properties": {
     "command": { "type": "string", "description": "Shell command to execute. Must be non-interactive." },
     "timeout_ms": { "type": "integer", "default": 300000, "description": "Requested timeout in milliseconds, capped by the configured command timeout." }
   }
-}`),
-	}
+}`))
+	return tools.ToolSchema{Name: "bash", Description: description, Parameters: parameters}
 }
 
 func decodeBashArgs(args json.RawMessage) (bashArgs, error) {
@@ -78,7 +79,11 @@ func (b *Bash) Preflight(ctx context.Context, args json.RawMessage, host tools.T
 	if err != nil {
 		return permission.Analysis{}, err
 	}
-	return analyzeHostShell(ctx, decoded.Command, host, b.ProtectedPaths)
+	analysis, err := analyzeHostShell(ctx, decoded.Command, host, b.ProtectedPaths)
+	if err == nil {
+		b.Sandbox.admit(&analysis, decoded.OutsideReason)
+	}
+	return analysis, err
 }
 
 // Run implements tools.Tool.
@@ -135,6 +140,8 @@ func (b *Bash) Run(ctx context.Context, args json.RawMessage, host tools.ToolHos
 		}
 	}
 
+	b.Sandbox.confine(cmd, a.OutsideReason)
+
 	cap := b.MaxOutputBytes
 	if cap <= 0 {
 		cap = DefaultMaxOutputBytes
@@ -168,7 +175,7 @@ func (b *Bash) Run(ctx context.Context, args json.RawMessage, host tools.ToolHos
 		// A non-zero exit code is normal tool feedback, not a tool error.
 		if exitErr, ok := err.(*exec.ExitError); ok {
 			code := exitErr.ExitCode()
-			return tools.TextResult(fmt.Sprintf("exit code %d\n%s", code, output)), nil
+			return tools.TextResult(fmt.Sprintf("exit code %d\n%s%s", code, output, b.Sandbox.note(output, a.OutsideReason))), nil
 		}
 		return tools.ErrorResult(fmt.Errorf("bash: %w", err)), nil
 	}

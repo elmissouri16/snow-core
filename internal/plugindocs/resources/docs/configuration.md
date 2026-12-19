@@ -108,11 +108,38 @@ resumed, but are not inherited by a new session or project. Both `bash` and
 protected effects are hard-denied; reusable approvals include the exact source,
 working directory, launch-environment digest, analyzer/specification version,
 policy, and inferred resources. Unknown effects allow only one-time approval.
-Approved shell commands still execute as unrestricted host processes. For
+Approved shell commands execute as unrestricted host processes unless the
+[sandbox](#sandbox-shell-commands-on-macos) is on. For
 upgrade compatibility, the removed `permission_mode` field is ignored in both
 global and project configuration and cannot change the launch baseline. Delete
 it when convenient; use `--permission` or the active-session TUI controls
 instead.
+
+### Sandbox shell commands on macOS
+
+Set `"sandbox": true` in the **global** configuration to confine `bash` and
+`process_start`, including commands from subagents and plugins. It is off by
+default, uses macOS itself rather than a virtual machine, and a project cannot
+change it.
+
+| Inside the sandbox | Rule |
+| --- | --- |
+| Writing | The project, its Git repository, `/tmp`, and a private build cache. Git hooks and config and the project's `.snow` folder are read-only. |
+| Reading | Everything except known credential files, Snow's sign-in and settings files, and `shell_protected_paths` |
+| Network | Services on this computer only |
+| Other programs | No access: other apps, Docker, the clipboard, the keychain, and background jobs are out of reach |
+
+In `ask` mode, sandboxed commands run without a prompt. A command that needs
+more, such as a package install or `git push`, must say why, and you approve
+that one command. `allow` mode asks for those too, and a headless run with
+nobody to answer refuses them. `deny` mode still denies every command.
+
+If the sandbox cannot start, Snow shows a warning and every command needs
+approval. That happens on Linux, when the project folder contains your home
+folder, when it overlaps Snow's own settings, and when Snow itself already runs
+inside a macOS sandbox. The first Go build inside is slower because the build
+cache starts empty. `ps`, `git config`, submodule commits, `git worktree add`,
+and tools that start their own sandbox, such as SwiftPM, need to run outside.
 
 Add custom protected files or directory trees in the **global** configuration:
 
@@ -322,6 +349,7 @@ fills required zero-value defaults before validation.
 | `context_cap_bytes` | `102400` | Hard cap for loaded project instructions and maximum configured system-prompt file size |
 | `fixed_context_budget_percent` | `25` (`10..50`) | Operator-owned admission budget for recurring system instructions, active skills, conditional guidance, and exposed tool schemas as a share of the selected model window; unknown windows use a 32,768-token fallback |
 | `finish_check` | `false` | When a turn would end with file changes that no successful Bash command followed, ask the model once to check its work against the request. Skipped in Plan Mode, in subagents, and when Bash is unavailable. Costs at least one extra model step when it applies. |
+| `sandbox` | `false` | Confine shell commands on macOS. See [Sandbox shell commands on macOS](#sandbox-shell-commands-on-macos). Global only. |
 | `system_prompt_file` | unset | Markdown/text file replacing the embedded base preamble; relative paths resolve from the loaded config file's directory (normally the global config directory; `--config`/`ConfigPath` can override it) and `~` is supported |
 | `debug.enabled` | `false` | Persisted opt-in for shared bounded diagnostic event capture across TUI, print/JSON, RPC, and SDK runtimes. The TUI **Debug diagnostics** setting, `/debug on|off`, and RPC `debug_enable`/`debug_disable` update this global field. |
 | `updates.check_on_startup` | `false` | Opt in to an asynchronous metadata-only GitHub release check after interactive TUI startup. A newer eligible release opens an **Install update** / **Skip for now** confirmation; Snow never downloads an archive or installs automatically. Approved installs show foreground byte, percentage, verification, and installation progress. Headless and SDK startup never perform this check. |

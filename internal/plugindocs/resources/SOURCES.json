@@ -5,7 +5,7 @@
     {
       "source": "docs/configuration.md",
       "resource": "docs/configuration.md",
-      "sha256": "9f5ac79bb64c400cfa248121f469e30391c398f59d31c6a47dc565349de1937c"
+      "sha256": "c9dc1a87dd12e15779f8148bc03def16a81215201905b16920cd2078e1de59a5"
     },
     {
       "source": "docs/goals.md",
@@ -35,12 +35,12 @@
     {
       "source": "docs/rpc.md",
       "resource": "docs/rpc.md",
-      "sha256": "a5f691aabdb7c6cbb846717967bd2a27a5c21d27b676d81f3bae14483c7e06fe"
+      "sha256": "5e270e179d5c875f74cb361465835b15bcd3abc1922b45de8d333043cb6122ac"
     },
     {
       "source": "docs/sdk-reference.md",
       "resource": "docs/sdk-reference.md",
-      "sha256": "676a3a26c455cc0e1562b8b2bfa096049ab740496322d9dd4d42aac5aaafbf9a"
+      "sha256": "571a0c7c449884366c4f7e186b7c6e66d4db09689b62fcd6ad06887ae44574e6"
     },
     {
       "source": "docs/sdk.md",
@@ -50,7 +50,7 @@
     {
       "source": "docs/security.md",
       "resource": "docs/security.md",
-      "sha256": "6f19814b0f97b030d3c9084bd7e45421babe6a2e9eadde970a856231f5f6f97f"
+      "sha256": "3706e1ee7a50edca4557fb346abeeec26e3ee79ceb3dd712cfc1233d5cae7ff2"
     },
     {
       "source": "docs/sessions.md",

@@ -94,5 +94,6 @@ func (t *processStartTool) Preflight(ctx context.Context, args json.RawMessage, 
 		analysis.Capabilities = slices.Compact(analysis.Capabilities)
 		analysis.Effects = append(analysis.Effects, permission.Effect{Type: "network", Capability: permission.CapabilityNetworkRead, Operation: "readiness probe", Reason: "runtime readiness network probe", Confidence: "low", Dynamic: true})
 	}
+	t.sandbox.admit(&analysis, input.OutsideReason)
 	return analysis, nil
 }

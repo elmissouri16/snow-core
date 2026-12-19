@@ -95,16 +95,19 @@ func New(ctx context.Context, opts Options) (result *App, retErr error) {
 		RetainedOutputBytes: cfg.Processes.RetainedOutputBytes, MaxLogReadBytes: cfg.ToolOutputLimit(),
 	})
 	toolGuard := builtin.NewPathGuard([]string{absCWD}, absCWD)
+	shellSandbox, sandboxDiagnostics := startShellSandbox(ctx, cfg, absCWD, authPath, configPath)
+	configDiagnostics = append(configDiagnostics, sandboxDiagnostics...)
 	guardCommitted := false
 	defer func() {
 		if !guardCommitted {
-			retErr = errors.Join(retErr, toolGuard.Close())
+			retErr = errors.Join(retErr, toolGuard.Close(), shellSandbox.Box.Close())
 		}
 	}()
 	toolOpts := builtin.Options{
 		MaxOutputBytes:      cfg.ToolOutputLimit(),
 		BashTimeout:         cfg.BashTimeout(),
 		ShellProtectedPaths: cfg.ShellProtectedPaths,
+		Sandbox:             shellSandbox,
 		Roots:               []string{absCWD},
 		CWD:                 absCWD,
 		Guard:               toolGuard,
@@ -941,6 +944,7 @@ func New(ctx context.Context, opts Options) (result *App, retErr error) {
 		cwd:                absCWD,
 		userInput:          inputBroker,
 		toolGuard:          toolGuard,
+		shellSandbox:       shellSandbox,
 		sessionHistory:     sessionHistory,
 		sessionQuery:       sessionQuery,
 		artifacts:          artifactStore,

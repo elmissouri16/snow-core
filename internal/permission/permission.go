@@ -49,6 +49,11 @@ type Request struct {
 	Rememberable bool                   `json:"rememberable,omitzero"`
 	ScopeKey     string                 `json:"-"`
 	ScopeLabel   string                 `json:"scope_label,omitempty"`
+	// Sandboxed marks an invocation the operating system confines, so ask mode
+	// runs it without a prompt. Deny mode and remembered denials still apply.
+	Sandboxed bool `json:"-"`
+	// NeedsApproval makes allow mode ask too.
+	NeedsApproval bool `json:"-"`
 }
 
 // Decision is the authorization outcome.
@@ -253,15 +258,20 @@ func (s *SimpleService) Authorize(ctx context.Context, req Request) (Decision, e
 		}
 		return DecisionDeny, nil
 	case ModeAllow:
-		return DecisionAllow, nil
+		if !req.NeedsApproval {
+			return DecisionAllow, nil
+		}
 	}
 
-	// ModeAsk
+	// ModeAsk, or an invocation that always needs approval.
 	if req.Risk == RiskRead {
 		return DecisionAllow, nil
 	}
 	if d, ok := rememberedDecision(rules, req); ok {
 		return d, nil
+	}
+	if req.Sandboxed {
+		return DecisionAllow, nil
 	}
 	s.mu.Lock()
 	asker := s.asker
