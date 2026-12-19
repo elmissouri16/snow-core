@@ -343,7 +343,7 @@ func (s *SQLiteStore) BranchStateEntries(metaKeys, toolNames []string) ([]Entry,
 		return nil, nil
 	}
 	conditions := make([]string, 0, 2)
-	args := make([]any, 0, 1+len(metaKeys)+len(toolNames)+3)
+	args := make([]any, 0, 1+len(metaKeys)+2*len(toolNames)+4)
 	args = append(args, s.tip)
 	if len(metaKeys) > 0 {
 		conditions = append(conditions, `(entry_type = ? AND meta_key IN (`+sqlValuePlaceholders(len(metaKeys))+`))`)
@@ -353,21 +353,33 @@ func (s *SQLiteStore) BranchStateEntries(metaKeys, toolNames []string) ([]Entry,
 		}
 	}
 	if len(toolNames) > 0 {
-		conditions = append(conditions, `(entry_type = ? AND message IS NOT NULL AND json_valid(message) AND json_extract(message, '$.role') = ? AND json_extract(message, '$.tool_name') IN (`+sqlValuePlaceholders(len(toolNames))+`))`)
-		args = append(args, EntryMessage, protocol.RoleTool)
+		// The small projection holds the tool name, so it rules out most messages
+		// without reading them. CASE keeps SQLite from evaluating the exact check
+		// first; an absent or older projection falls through to it.
+		possible := strings.Repeat(` OR instr(h.projection, CAST(? AS BLOB)) > 0`, len(toolNames))
+		conditions = append(conditions, `(entry_type = ? AND CASE WHEN h.entry_id IS NULL OR h.projection_version <> ?`+possible+`
+			THEN message IS NOT NULL AND json_valid(message) AND json_extract(message, '$.role') = ? AND json_extract(message, '$.tool_name') IN (`+sqlValuePlaceholders(len(toolNames))+`)
+			ELSE 0 END)`)
+		args = append(args, EntryMessage, entryHydrationProjectionVersion)
+		for _, name := range toolNames {
+			args = append(args, name)
+		}
+		args = append(args, protocol.RoleTool)
 		for _, name := range toolNames {
 			args = append(args, name)
 		}
 	}
-	query := `WITH RECURSIVE branch(seq, id, parent_id, entry_type, message, summary, compacted_through, meta_key, meta_value) AS (
-		SELECT seq, id, parent_id, entry_type, message, summary, compacted_through, meta_key, meta_value
-		FROM entries WHERE id = ?
+	// Walk identities only. Carrying messages through the recursion would copy
+	// the complete history to select a few rows.
+	query := `WITH RECURSIVE branch(id, parent_id) AS (
+		SELECT id, parent_id FROM entries WHERE id = ?
 		UNION ALL
-		SELECT e.seq, e.id, e.parent_id, e.entry_type, e.message, e.summary, e.compacted_through, e.meta_key, e.meta_value
-		FROM entries e JOIN branch b ON e.id = b.parent_id
+		SELECT e.id, e.parent_id FROM entries e JOIN branch b ON e.id = b.parent_id
 	)
-	SELECT id, parent_id, entry_type, message, summary, compacted_through, meta_key, meta_value
-	FROM branch WHERE ` + strings.Join(conditions, ` OR `) + ` ORDER BY seq`
+	SELECT e.id, e.parent_id, entry_type, message, summary, compacted_through, meta_key, meta_value
+	FROM branch CROSS JOIN entries e ON e.id = branch.id
+	LEFT JOIN entry_hydration_projection h ON h.entry_id = e.id
+	WHERE ` + strings.Join(conditions, ` OR `) + ` ORDER BY e.seq`
 	rows, err := s.db.Query(query, args...)
 	if err != nil {
 		return nil, fmt.Errorf("session: sqlite branch state: %w", err)
@@ -789,10 +801,14 @@ func (s *SQLiteStore) contextBranchEntries(tip string) ([]Entry, error) {
 	var markerID, boundaryID string
 	err := s.db.QueryRow(`
 		WITH RECURSIVE ancestry(id, parent_id, entry_type, summary, compacted_through, depth) AS (
-			SELECT id, parent_id, entry_type, summary, compacted_through, 0
+			SELECT id, parent_id, entry_type,
+				CASE WHEN entry_type = 'compaction' THEN summary END,
+				CASE WHEN entry_type = 'compaction' THEN compacted_through END, 0
 			FROM entries WHERE id = ?
 			UNION ALL
-			SELECT e.id, e.parent_id, e.entry_type, e.summary, e.compacted_through, a.depth + 1
+			SELECT e.id, e.parent_id, e.entry_type,
+				CASE WHEN e.entry_type = 'compaction' THEN e.summary END,
+				CASE WHEN e.entry_type = 'compaction' THEN e.compacted_through END, a.depth + 1
 			FROM entries e JOIN ancestry a ON e.id = a.parent_id
 			WHERE NOT (a.entry_type = ? AND trim(a.summary) <> '')
 		)

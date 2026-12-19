@@ -22,7 +22,7 @@ func TestSearchIgnoreCacheBoundsPreserveRules(t *testing.T) {
 			for i := range maxSearchCachedDirectories + 2 {
 				file := filepath.Join(root, fmt.Sprintf("dir-%d", i), "file.go")
 				for range 2 {
-					got := matcher.rulesFor(file, false)
+					got := matcher.rulesFor(file)
 					if len(got) != len(rules) {
 						t.Fatalf("cache saturation lost rules: got %d, want %d", len(got), len(rules))
 					}

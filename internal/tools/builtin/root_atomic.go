@@ -7,6 +7,8 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+
+	"github.com/elmissouri16/snow-core/internal/tempfile"
 )
 
 func atomicReplaceRooted(ctx context.Context, target rootedPath, data []byte, mode os.FileMode, preserveMode bool, expected *rootedEditSnapshot) error {
@@ -40,7 +42,7 @@ func atomicReplaceRooted(ctx context.Context, target rootedPath, data []byte, mo
 	if err := writeAll(ctx, temp, data); err != nil {
 		return err
 	}
-	if err := temp.Sync(); err != nil {
+	if err := tempfile.Flush(temp); err != nil {
 		return fmt.Errorf("sync: %w", err)
 	}
 	if err := preserveRootedReplacementSecurity(target.root, target.name, temp); err != nil {

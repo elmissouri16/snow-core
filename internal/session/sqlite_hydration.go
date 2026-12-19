@@ -375,12 +375,19 @@ func repairHydrationProjectionEntry(db *sql.DB, entryID string) error {
 	return nil
 }
 
+// sqliteBranchHydrationSummaries reads meta columns only for meta entries: they
+// are stored after the message blob, so reaching them reads the whole message.
 func sqliteBranchHydrationSummaries(db *sql.DB, tip string) (BranchHydrationSnapshot, error) {
 	rows, err := db.Query(`
 		WITH RECURSIVE branch(seq, id, parent_id, entry_type, meta_key, meta_value) AS (
-			SELECT seq, id, parent_id, entry_type, meta_key, meta_value FROM entries WHERE id = ?
+			SELECT seq, id, parent_id, entry_type,
+				CASE WHEN entry_type='meta' THEN meta_key END,
+				CASE WHEN entry_type='meta' THEN meta_value END
+			FROM entries WHERE id = ?
 			UNION ALL
-			SELECT e.seq, e.id, e.parent_id, e.entry_type, e.meta_key, e.meta_value
+			SELECT e.seq, e.id, e.parent_id, e.entry_type,
+				CASE WHEN e.entry_type='meta' THEN e.meta_key END,
+				CASE WHEN e.entry_type='meta' THEN e.meta_value END
 			FROM entries e JOIN branch b ON e.id = b.parent_id
 		)
 		SELECT b.id,

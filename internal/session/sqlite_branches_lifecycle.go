@@ -156,10 +156,16 @@ func (s *SQLiteStore) Close() error {
 	return errors.Join(errs...)
 }
 
+// Meta columns follow the message blob, so they are read only for meta entries.
 const agentRunStatsSQL = `WITH RECURSIVE branch(seq, id, parent_id, entry_type, meta_key, meta_value) AS (
-	SELECT seq, id, parent_id, entry_type, meta_key, meta_value FROM entries WHERE id=?
+	SELECT seq, id, parent_id, entry_type,
+		CASE WHEN entry_type='meta' THEN meta_key END,
+		CASE WHEN entry_type='meta' THEN meta_value END
+	FROM entries WHERE id=?
 	UNION ALL
-	SELECT e.seq, e.id, e.parent_id, e.entry_type, e.meta_key, e.meta_value
+	SELECT e.seq, e.id, e.parent_id, e.entry_type,
+		CASE WHEN e.entry_type='meta' THEN e.meta_key END,
+		CASE WHEN e.entry_type='meta' THEN e.meta_value END
 	FROM entries e JOIN branch b ON e.id=b.parent_id
 ), cutoffs AS (
 	SELECT

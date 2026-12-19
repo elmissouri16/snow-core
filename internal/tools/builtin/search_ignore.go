@@ -3,6 +3,7 @@ package builtin
 import (
 	"bufio"
 	"io"
+	"os"
 	"path/filepath"
 	"slices"
 	"strings"
@@ -108,7 +109,7 @@ func (m *searchIgnoreMatcher) ignore(path string, isDir bool) bool {
 			ignored = !rule.negate
 		}
 	}
-	for _, rule := range m.rulesFor(path, isDir) {
+	for _, rule := range m.rulesFor(path) {
 		if rule.matches(rel, isDir) {
 			ignored = !rule.negate
 		}
@@ -122,11 +123,20 @@ func (m *searchIgnoreMatcher) ignore(path string, isDir bool) bool {
 	return ignored
 }
 
-func (m *searchIgnoreMatcher) rulesFor(path string, isDir bool) []searchIgnoreRule {
-	dir := path
-	if !isDir {
-		dir = filepath.Dir(path)
+// noteListing records which ignore files a listed directory lacks, so rulesFor
+// does not probe for them.
+func (m *searchIgnoreMatcher) noteListing(dir string, entries []os.DirEntry) {
+	for _, name := range []string{".gitignore", ".ignore"} {
+		if !slices.ContainsFunc(entries, func(entry os.DirEntry) bool { return strings.EqualFold(entry.Name(), name) }) {
+			m.cache[filepath.Join(dir, name)] = nil
+		}
 	}
+}
+
+// rulesFor returns the rules of every directory containing path. A directory's
+// own ignore files apply only to its contents, never to the directory itself.
+func (m *searchIgnoreMatcher) rulesFor(path string) []searchIgnoreRule {
+	dir := filepath.Dir(path)
 	if rules, ok := m.directoryRules[dir]; ok {
 		return rules
 	}

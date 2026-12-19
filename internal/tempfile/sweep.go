@@ -1,4 +1,5 @@
-// Package tempfile provides conservative cleanup for crash-orphaned atomic-write files.
+// Package tempfile supports atomic file replacement: flushing a temporary file
+// before its rename, and conservative cleanup of crash-orphaned ones.
 package tempfile
 
 import (

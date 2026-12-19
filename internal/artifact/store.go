@@ -16,6 +16,8 @@ import (
 	"slices"
 	"strings"
 	"sync"
+
+	"github.com/elmissouri16/snow-core/internal/tempfile"
 )
 
 const DefaultMaxBytes = 4 << 20
@@ -281,7 +283,7 @@ func (s *LocalStore) SaveText(ctx context.Context, sessionID, key, text string) 
 	if _, err := io.WriteString(file, text); err != nil {
 		return Ref{}, fmt.Errorf("artifact: write: %w", err)
 	}
-	if err := file.Sync(); err != nil {
+	if err := tempfile.Flush(file); err != nil {
 		return Ref{}, fmt.Errorf("artifact: sync: %w", err)
 	}
 	info, err := file.Stat()

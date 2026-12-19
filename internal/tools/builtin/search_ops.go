@@ -1,17 +1,13 @@
 package builtin
 
 import (
-	"bufio"
-	"cmp"
 	"context"
 	"encoding/json"
 	jsonv2 "encoding/json/v2"
 	"fmt"
-	"io"
 	"os"
 	pathpkg "path"
 	"path/filepath"
-	"regexp"
 	"slices"
 	"strings"
 	"unicode/utf8"
@@ -19,175 +15,6 @@ import (
 	"github.com/elmissouri16/snow-core/internal/config"
 	"github.com/elmissouri16/snow-core/internal/tools"
 )
-
-// NewGrep creates the grep tool.
-func NewGrep(guard *PathGuard) *Grep {
-	return &Grep{
-		guard:          guard,
-		MaxOutputBytes: defaultSearchOutputBytes,
-		MaxMatches:     defaultGrepMaxMatches,
-		Policy:         config.DefaultSearchPolicy(),
-	}
-}
-
-// Schema implements tools.Tool.
-func (g *Grep) Schema() tools.ToolSchema {
-	return tools.ToolSchema{
-		Name:        "grep",
-		Description: "Search one file or recursively search regular text files within allowed roots using a Go RE2 expression. Returns bounded path, line number, and matching text; respects ignore rules by default and never follows symlinks.",
-		Parameters: json.RawMessage(`{
-			"type": "object",
-			"required": ["pattern"],
-			"properties": {
-				"pattern": {"type": "string", "maxLength": 4096, "description": "Go regular expression (RE2) to search for"},
-				"path": {"type": "string", "description": "File or directory to search. Defaults to cwd."},
-				"glob": {"type": "string", "description": "Filename/path glob filter, for example '*.go' or '**/*.md'. Empty matches all files."},
-				"ignore_case": {"type": "boolean", "default": false},
-				"max_matches": {"type": "integer", "description": "Per-call match cap. Omitted or non-positive uses the configured cap, which defaults to 1000; this can lower but not raise that cap."},
-				"hidden": {"type": "boolean", "description": "Include hidden files/directories for this call"},
-				"include_ignored": {"type": "boolean", "description": "Bypass soft ignore rules (never .git or symlinks)"},
-				"exclude": {"type": "array", "items":{"type":"string"}, "description":"Additional path globs to exclude"}
-			}
-		}`),
-	}
-}
-
-// Run implements tools.Tool.
-func (g *Grep) Run(ctx context.Context, args json.RawMessage, host tools.ToolHost) (tools.ToolResult, error) {
-	ctx = nonNilContext(ctx)
-	var a grepArgs
-	if err := jsonv2.Unmarshal(args, &a); err != nil {
-		return tools.ErrorResult(fmt.Errorf("grep: invalid args: %w", err)), nil
-	}
-	if strings.TrimSpace(a.Pattern) == "" {
-		return tools.ErrorResult(fmt.Errorf("grep: pattern is required")), nil
-	}
-	if len(a.Pattern) > maxSearchPatternBytes {
-		return tools.ErrorResult(fmt.Errorf("grep: pattern exceeds %d byte limit", maxSearchPatternBytes)), nil
-	}
-	if len(a.Glob) > maxSearchGlobBytes {
-		return tools.ErrorResult(fmt.Errorf("grep: glob exceeds %d byte limit", maxSearchGlobBytes)), nil
-	}
-
-	pattern := a.Pattern
-	if a.IgnoreCase {
-		pattern = "(?i)" + pattern
-	}
-	re, err := regexp.Compile(pattern)
-	if err != nil {
-		return tools.ErrorResult(fmt.Errorf("grep: invalid regex: %w", err)), nil
-	}
-	var filter *globMatcher
-	if a.Glob != "" {
-		compiled, err := compileGlob(a.Glob)
-		if err != nil {
-			return tools.ErrorResult(fmt.Errorf("grep: invalid glob: %w", err)), nil
-		}
-		filter = &compiled
-	}
-
-	searchGuard := g.guard
-	if searchGuard == nil && host != nil {
-		searchGuard = NewPathGuard(host.Roots(), host.CWD())
-		defer searchGuard.Close()
-	}
-	root, guard, rootIsFile, err := resolveSearchRoot(a.Path, host, searchGuard, "grep")
-	if err != nil {
-		return tools.ErrorResult(err), nil
-	}
-	emitProgress(host, "searching text files", false, false)
-	defer emitProgress(host, "grep finished", true, false)
-	maxMatches := g.MaxMatches
-	if maxMatches <= 0 {
-		maxMatches = defaultGrepMaxMatches
-	}
-	if a.MaxMatches > 0 && a.MaxMatches < maxMatches {
-		maxMatches = a.MaxMatches
-	}
-	maxOutput := g.MaxOutputBytes
-	if maxOutput <= 0 {
-		maxOutput = defaultSearchOutputBytes
-	}
-
-	var out strings.Builder
-	matches := 0
-	truncated := false
-	walkErr := walkSearchFiles(ctx, root, guard, searchWalkOptions{PolicyRoot: searchPolicyRoot(root, host), Policy: g.Policy, Hidden: a.Hidden, IncludeIgnored: a.IncludeIgnored, Exclude: a.Exclude}, func(path string, file *os.File) error {
-		if filter != nil {
-			rel := relativeSearchPath(root, path, rootIsFile)
-			ok, matchErr := filter.Match(rel)
-			if matchErr != nil {
-				return matchErr
-			}
-			if !ok {
-				return nil
-			}
-		}
-		if !isTextReader(file) {
-			return nil
-		}
-		if _, seekErr := file.Seek(0, io.SeekStart); seekErr != nil {
-			return nil
-		}
-
-		reader := bufio.NewReaderSize(file, 32*1024)
-		lineNo := 0
-		for {
-			if err := ctx.Err(); err != nil {
-				return err
-			}
-			line, oversized, readErr := readBoundedSearchLine(ctx, reader, maxSearchLineBytes)
-			if len(line) > 0 || oversized {
-				lineNo++
-				if oversized {
-					entry := fmt.Sprintf("%s:%d: [skipped line larger than %d bytes]\n", relativeSearchPath(root, path, rootIsFile), lineNo, maxSearchLineBytes)
-					if out.Len()+len(entry) > maxOutput {
-						truncated = true
-						return filepath.SkipAll
-					}
-					out.WriteString(entry)
-				} else if re.MatchString(strings.TrimSuffix(strings.TrimSuffix(line, "\n"), "\r")) {
-					line = strings.TrimSuffix(strings.TrimSuffix(line, "\n"), "\r")
-					matches++
-					entry := fmt.Sprintf("%s:%d: %s\n", relativeSearchPath(root, path, rootIsFile), lineNo, truncate(line, searchLinePreviewBytes))
-					if out.Len()+len(entry) > maxOutput {
-						truncated = true
-						return filepath.SkipAll
-					}
-					out.WriteString(entry)
-					if matches >= maxMatches {
-						truncated = true
-						return filepath.SkipAll
-					}
-				}
-			}
-			if readErr != nil {
-				if readErr == io.EOF {
-					break
-				}
-				return nil // a partially unreadable file is still searchable up to this point
-			}
-		}
-		return nil
-	})
-	if walkErr != nil && walkErr != filepath.SkipAll {
-		return tools.ErrorResult(fmt.Errorf("grep: %w", walkErr)), nil
-	}
-	if out.Len() == 0 {
-		if matches > 0 && truncated {
-			return tools.TextResult("[output truncated before a matching line could be rendered]"), nil
-		}
-		return tools.TextResult(fmt.Sprintf("no matches for %q", a.Pattern)), nil
-	}
-	if truncated {
-		if matches >= maxMatches {
-			out.WriteString(fmt.Sprintf("[max matches reached: %d]\n", maxMatches))
-		} else {
-			out.WriteString("[output truncated]\n")
-		}
-	}
-	return tools.TextResult(out.String()), nil
-}
 
 // NewGlob creates the glob tool.
 func NewGlob(guard *PathGuard) *Glob {
@@ -263,8 +90,8 @@ func (g *Glob) Run(ctx context.Context, args json.RawMessage, host tools.ToolHos
 	paths := make([]string, 0, minInt(maxResults, 128))
 	outputBytes := 0
 	truncated := false
-	walkErr := walkSearchFiles(ctx, root, guard, searchWalkOptions{PolicyRoot: searchPolicyRoot(root, host), Policy: g.Policy, Hidden: a.Hidden, IncludeIgnored: a.IncludeIgnored, Exclude: a.Exclude}, func(path string, _ *os.File) error {
-		rel := relativeSearchPath(root, path, rootIsFile)
+	walkErr := walkSearchFiles(ctx, root, guard, searchWalkOptions{PolicyRoot: searchPolicyRoot(root, host), Policy: g.Policy, Hidden: a.Hidden, IncludeIgnored: a.IncludeIgnored, Exclude: a.Exclude}, func(file searchFile) error {
+		rel := relativeSearchPath(root, file.path, rootIsFile)
 		matched, matchErr := matcher.Match(rel)
 		if matchErr != nil {
 			return matchErr
@@ -353,104 +180,6 @@ func resolveSearchRoot(path string, host tools.ToolHost, fallback *PathGuard, na
 		return "", nil, false, fmt.Errorf("%s: %q is not a file or directory", name, path)
 	}
 	return resolved, guard, info.Mode().IsRegular(), nil
-}
-
-// walkSearchFiles visits regular, non-symlink files below root while applying
-// hard exclusions and one invocation-scoped hierarchical ignore matcher. Every
-// enumeration and open is relative to the pinned os.Root; ambient WalkDir would
-// reintroduce an ancestor-swap race before the per-file confinement check.
-func walkSearchFiles(ctx context.Context, root string, guard *PathGuard, opts searchWalkOptions, fn func(path string, file *os.File) error) error {
-	rootedRoot, err := guard.rooted(root)
-	if err != nil {
-		return err
-	}
-	opened, info, err := openRooted(rootedRoot.root, rootedRoot.name)
-	if err != nil {
-		return err
-	}
-	if info.Mode().IsRegular() {
-		defer opened.Close()
-		if err := ctx.Err(); err != nil {
-			return err
-		}
-		if hardSearchExcluded(root, opts.PolicyRoot) {
-			return nil
-		}
-		matcher := newSearchIgnoreMatcher(root, opts, guard)
-		if matcher.ignore(root, false) {
-			return nil
-		}
-		return fn(root, opened)
-	}
-	if !info.IsDir() {
-		_ = opened.Close()
-		return fmt.Errorf("%q is not a file or directory", root)
-	}
-	_ = opened.Close()
-	if hardSearchExcluded(root, opts.PolicyRoot) {
-		return nil
-	}
-	matcher := newSearchIgnoreMatcher(root, opts, guard)
-	var walk func(string, string) error
-	walk = func(absDir, rootedName string) error {
-		if err := ctx.Err(); err != nil {
-			return err
-		}
-		dir, dirInfo, err := openRooted(rootedRoot.root, rootedName)
-		if err != nil || !dirInfo.IsDir() {
-			if dir != nil {
-				_ = dir.Close()
-			}
-			return nil
-		}
-		entries, err := dir.ReadDir(maxSearchDirectoryEntries + 1)
-		_ = dir.Close()
-		if err != nil && err != io.EOF {
-			return nil
-		}
-		if len(entries) > maxSearchDirectoryEntries {
-			return fmt.Errorf("directory %q exceeds %d entry search limit", absDir, maxSearchDirectoryEntries)
-		}
-		slices.SortFunc(entries, func(a, b os.DirEntry) int { return cmp.Compare(a.Name(), b.Name()) })
-		for _, entry := range entries {
-			if err := ctx.Err(); err != nil {
-				return err
-			}
-			name := entry.Name()
-			childAbs := filepath.Join(absDir, name)
-			childRooted := filepath.Join(rootedName, name)
-			linkInfo, err := rootedRoot.root.Lstat(childRooted)
-			if err != nil || linkInfo.Mode()&os.ModeSymlink != 0 {
-				continue
-			}
-			if strings.EqualFold(name, ".git") && linkInfo.IsDir() {
-				continue
-			}
-			if linkInfo.IsDir() {
-				if !matcher.ignore(childAbs, true) {
-					if err := walk(childAbs, childRooted); err != nil {
-						return err
-					}
-				}
-				continue
-			}
-			file, openedInfo, err := openRootedRegular(rootedRoot.root, childRooted)
-			if err != nil {
-				continue
-			}
-			if openedInfo.Mode().IsRegular() && !matcher.ignore(childAbs, false) {
-				visitErr := fn(childAbs, file)
-				_ = file.Close()
-				if visitErr != nil {
-					return visitErr
-				}
-				continue
-			}
-			_ = file.Close()
-		}
-		return nil
-	}
-	return walk(root, rootedRoot.name)
 }
 
 func hasSymlinkComponent(path string, guard *PathGuard) bool {
@@ -595,43 +324,6 @@ func normalizeGlob(value string) string {
 	value = filepath.ToSlash(strings.TrimSpace(value))
 	value = strings.TrimPrefix(value, "./")
 	return strings.Trim(value, "/")
-}
-
-func readBoundedSearchLine(ctx context.Context, reader *bufio.Reader, maxBytes int) (string, bool, error) {
-	var line []byte
-	oversized := false
-	for {
-		if err := ctx.Err(); err != nil {
-			return "", oversized, err
-		}
-		part, err := reader.ReadSlice('\n')
-		// A complete buffered line needs only the owned string copy. Keep the
-		// accumulation/drain path for fragmented and oversized lines.
-		if len(line) == 0 && !oversized && err != bufio.ErrBufferFull && len(part) <= maxBytes {
-			return string(part), false, err
-		}
-		if !oversized {
-			if len(line)+len(part) > maxBytes {
-				oversized = true
-				line = nil
-			} else {
-				line = append(line, part...)
-			}
-		}
-		if err == nil {
-			return string(line), oversized, nil
-		}
-		if err == bufio.ErrBufferFull {
-			continue
-		}
-		return string(line), oversized, err
-	}
-}
-
-func isTextReader(f io.Reader) bool {
-	buf := make([]byte, 8192)
-	n, _ := f.Read(buf)
-	return !slices.Contains(buf[:n], 0)
 }
 
 func truncate(s string, n int) string {

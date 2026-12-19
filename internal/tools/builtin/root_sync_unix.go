@@ -2,7 +2,11 @@
 
 package builtin
 
-import "os"
+import (
+	"os"
+
+	"github.com/elmissouri16/snow-core/internal/tempfile"
+)
 
 func syncRootedDirectory(root *os.Root, name string) error {
 	dir, err := root.Open(name)
@@ -10,5 +14,5 @@ func syncRootedDirectory(root *os.Root, name string) error {
 		return err
 	}
 	defer dir.Close()
-	return dir.Sync()
+	return tempfile.Flush(dir)
 }

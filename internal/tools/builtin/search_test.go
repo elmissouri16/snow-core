@@ -48,8 +48,8 @@ func TestWalkSearchFilesUsesPinnedRootAfterLaunchPathReplacement(t *testing.T) {
 		t.Fatal(err)
 	}
 	var visited []string
-	err := walkSearchFiles(context.Background(), guard.CWD(), guard, searchWalkOptions{PolicyRoot: guard.CWD(), Policy: config.DefaultSearchPolicy()}, func(path string, _ *os.File) error {
-		visited = append(visited, filepath.Base(path))
+	err := walkSearchFiles(context.Background(), guard.CWD(), guard, searchWalkOptions{PolicyRoot: guard.CWD(), Policy: config.DefaultSearchPolicy()}, func(file searchFile) error {
+		visited = append(visited, filepath.Base(file.path))
 		return nil
 	})
 	if err != nil {

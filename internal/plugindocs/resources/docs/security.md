@@ -609,6 +609,15 @@ A detected change returns a conflict without replacing the newer file; read
 the file again before retrying. `write` still intentionally replaces the entire
 file with the supplied content.
 
+Both tools flush a temporary file and then rename it over the original, so a
+crash cannot leave a half-written file. On macOS the flush is a write barrier
+(`F_BARRIERFSYNC`): the drive must store the new contents before the rename, so
+sudden power loss leaves either the whole old file or the whole new one. It does
+not wait for the drive to empty its own cache, so power loss can undo the newest
+changes. Filesystems without barriers get a full flush. The private originals
+kept for `/rewind` and saved tool output use the same flush. This relies on the
+drive honoring barriers.
+
 For `/rewind`, both tools first save the original file content privately under
 `SNOW_HOME/file-history`, up to 4 MiB per file and 256 MiB per session. These
 copies can contain secrets from the files Snow edited. They are kept until the
