@@ -1,0 +1,44 @@
+{
+  "tasks": [
+    {
+      "id": "timeouts",
+      "prompt": "Audit every call to context.WithTimeout in non-test Go files under internal/app and internal/session. For each call, give the file path, the name of the enclosing declared function or method (name only, no receiver), and the timeout in seconds as a number, resolving named constants to their values. Write the answer to answer.json in the current working directory. Do not change any other file. Format: a JSON array of {\"file\", \"function\", \"seconds\"} with one element per call.",
+      "verify": "python3 -I \"$SNOW_BENCH_TASKS_DIR/hidden/check.py\" timeouts"
+    },
+    {
+      "id": "events",
+      "prompt": "Find every AgentEventType constant declared in pkg/protocol that no non-test Go file under internal/tui refers to. Write the answer to answer.json in the current working directory. Do not change any other file. Format: a JSON object mapping the constant name to its string value.",
+      "verify": "python3 -I \"$SNOW_BENCH_TASKS_DIR/hidden/check.py\" events"
+    },
+    {
+      "id": "sentinels",
+      "prompt": "For every exported error variable that non-test files in internal/session create with errors.New, find which other packages refer to it directly as a member of the internal/session package, in non-test Go files under internal, cmd and pkg. Uses of a variable that another package re-exports under its own name do not count. Write the answer to answer.json in the current working directory. Do not change any other file. Format: a JSON object mapping the variable name to a sorted array of package directories such as \"internal/app\"; use an empty array when no other package refers to it.",
+      "verify": "python3 -I \"$SNOW_BENCH_TASKS_DIR/hidden/check.py\" sentinels"
+    },
+    {
+      "id": "longest",
+      "prompt": "Find the 8 longest functions or methods in non-test Go files under internal/agent, measured in lines from the line with the func keyword through the closing brace, both included. Doc comments do not count. Write the answer to answer.json in the current working directory. Do not change any other file. Format: a JSON array, longest first, of {\"function\", \"file\", \"lines\"}, where function is the name only, without a receiver.",
+      "verify": "python3 -I \"$SNOW_BENCH_TASKS_DIR/hidden/check.py\" longest"
+    },
+    {
+      "id": "tools",
+      "prompt": "List every tool defined by non-test Go files in internal/tools/builtin and internal/skills, meaning every tool name a Schema() method there can return for the constructors in those packages. For each, give the file containing that Schema() method and the top-level required parameters of its JSON schema. Write the answer to answer.json in the current working directory. Do not change any other file. Format: a JSON object mapping the tool name to {\"file\", \"required\"}, with required sorted alphabetically and an empty array when nothing is required.",
+      "verify": "python3 -I \"$SNOW_BENCH_TASKS_DIR/hidden/check.py\" tools"
+    },
+    {
+      "id": "defaults",
+      "prompt": "Find the effective default value of each of these configuration keys when the user has not set it: tool_output_bytes, bash_timeout_ms, context_cap_bytes, fixed_context_budget_percent, subagents.max_depth, subagents.max_concurrent_threads, subagents.task_timeout_ms, processes.retained_output_bytes, retry.normal.max_attempts, retry.goal.max_delay_ms. Write the answer to answer.json in the current working directory. Do not change any other file. Format: a JSON object mapping each key exactly as written here to its numeric value.",
+      "verify": "python3 -I \"$SNOW_BENCH_TASKS_DIR/hidden/check.py\" defaults"
+    },
+    {
+      "id": "rename",
+      "prompt": "In package internal/tools/builtin, rename the helper function nonNilContext to contextOrBackground and update every use in that package, including tests if any. Other packages may have their own function with the same name; leave those alone. Behavior must not change.",
+      "verify": "python3 -I \"$SNOW_BENCH_TASKS_DIR/hidden/check.py\" rename"
+    },
+    {
+      "id": "debug-env",
+      "prompt": "In internal/tui, several places check whether the SNOW_DEBUG environment variable is set. Add one unexported function debugEnabled() bool to that package and use it for every check that only needs to know whether the variable is set. Code that needs its value must keep reading it. Behavior must not change.",
+      "verify": "python3 -I \"$SNOW_BENCH_TASKS_DIR/hidden/check.py\" debug-env"
+    }
+  ]
+}

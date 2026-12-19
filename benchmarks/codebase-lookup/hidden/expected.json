@@ -1,0 +1,330 @@
+{
+ "defaults": {
+  "bash_timeout_ms": 300000,
+  "context_cap_bytes": 102400,
+  "fixed_context_budget_percent": 25,
+  "processes.retained_output_bytes": 1048576,
+  "retry.goal.max_delay_ms": 120000,
+  "retry.normal.max_attempts": 12,
+  "subagents.max_concurrent_threads": 4,
+  "subagents.max_depth": 1,
+  "subagents.task_timeout_ms": 1800000,
+  "tool_output_bytes": 262144
+ },
+ "events": {
+  "EvPluginSessionChanged": "plugin_session_changed",
+  "EvSubagentActivity": "subagent_activity",
+  "EvSubagentMessage": "subagent_message",
+  "EvToolRouting": "tool_routing"
+ },
+ "longest": [
+  {
+   "file": "internal/agent/prompt_goal.go",
+   "function": "promptTransaction",
+   "lines": 301
+  },
+  {
+   "file": "internal/agent/streaming_tools.go",
+   "function": "streamTurnWithErrors",
+   "lines": 300
+  },
+  {
+   "file": "internal/agent/lifecycle_run.go",
+   "function": "run",
+   "lines": 287
+  },
+  {
+   "file": "internal/agent/streaming_tools.go",
+   "function": "executeOne",
+   "lines": 160
+  },
+  {
+   "file": "internal/agent/prompt_goal.go",
+   "function": "finalizeGoalTurn",
+   "lines": 132
+  },
+  {
+   "file": "internal/agent/context_report.go",
+   "function": "buildContextReportWithSchemaBytes",
+   "lines": 120
+  },
+  {
+   "file": "internal/agent/configuration.go",
+   "function": "New",
+   "lines": 119
+  },
+  {
+   "file": "internal/agent/tool_events.go",
+   "function": "dispatch",
+   "lines": 108
+  }
+ ],
+ "sentinels": {
+  "ErrBranchRestoreUnknown": [
+   "internal/agent",
+   "internal/app"
+  ],
+  "ErrBranchVersionStale": [
+   "internal/app"
+  ],
+  "ErrConflict": [],
+  "ErrDestinationExists": [
+   "internal/rpc",
+   "pkg/snowsdk"
+  ],
+  "ErrGoalConflict": [
+   "internal/agent"
+  ],
+  "ErrHistoryControlUnknown": [
+   "internal/agent"
+  ],
+  "ErrInvalidForkBoundary": [
+   "internal/rpc",
+   "pkg/snowsdk"
+  ],
+  "ErrNotFound": [
+   "internal/app",
+   "internal/goal",
+   "internal/rpc",
+   "internal/sessiondelete",
+   "internal/subagent"
+  ]
+ },
+ "timeouts": [
+  {
+   "file": "internal/app/branch_restore.go",
+   "function": "CommitBranchRestore",
+   "seconds": 1
+  },
+  {
+   "file": "internal/app/message_edit.go",
+   "function": "commitMessageRevision",
+   "seconds": 1
+  },
+  {
+   "file": "internal/app/message_image.go",
+   "function": "MessageImage",
+   "seconds": 5
+  },
+  {
+   "file": "internal/app/new.go",
+   "function": "New",
+   "seconds": 10
+  },
+  {
+   "file": "internal/app/new.go",
+   "function": "New",
+   "seconds": 10
+  },
+  {
+   "file": "internal/app/plugin_extensions.go",
+   "function": "cleanupPluginChildren",
+   "seconds": 10
+  },
+  {
+   "file": "internal/app/plugin_reload.go",
+   "function": "ReloadPlugin",
+   "seconds": 1
+  },
+  {
+   "file": "internal/app/plugin_session_lifecycle.go",
+   "function": "pluginSessionChangeContext",
+   "seconds": 5
+  },
+  {
+   "file": "internal/app/plugin_workflow.go",
+   "function": "refreshPluginToolPolicy",
+   "seconds": 5
+  },
+  {
+   "file": "internal/app/runtime_facades.go",
+   "function": "Close",
+   "seconds": 10
+  },
+  {
+   "file": "internal/app/runtime_facades.go",
+   "function": "Close",
+   "seconds": 30
+  },
+  {
+   "file": "internal/app/runtime_facades.go",
+   "function": "Close",
+   "seconds": 10
+  },
+  {
+   "file": "internal/app/sessions_goals.go",
+   "function": "SetSession",
+   "seconds": 10
+  },
+  {
+   "file": "internal/session/catalog.go",
+   "function": "Sessions",
+   "seconds": 5
+  },
+  {
+   "file": "internal/session/catalog_image.go",
+   "function": "Image",
+   "seconds": 5
+  },
+  {
+   "file": "internal/session/catalog_messages.go",
+   "function": "Messages",
+   "seconds": 5
+  },
+  {
+   "file": "internal/session/history_control_sqlite.go",
+   "function": "commitHistoryControl",
+   "seconds": 1
+  },
+  {
+   "file": "internal/session/message_image.go",
+   "function": "ReadMessageImage",
+   "seconds": 5
+  }
+ ],
+ "tools": {
+  "activate_skill": {
+   "file": "internal/skills/tools.go",
+   "required": [
+    "name"
+   ]
+  },
+  "artifact_grep": {
+   "file": "internal/tools/builtin/artifact.go",
+   "required": [
+    "artifact_id",
+    "pattern"
+   ]
+  },
+  "artifact_read": {
+   "file": "internal/tools/builtin/artifact.go",
+   "required": [
+    "artifact_id"
+   ]
+  },
+  "ask_user": {
+   "file": "internal/tools/builtin/ask_user.go",
+   "required": [
+    "questions"
+   ]
+  },
+  "bash": {
+   "file": "internal/tools/builtin/bash.go",
+   "required": [
+    "command"
+   ]
+  },
+  "deactivate_skill": {
+   "file": "internal/skills/tools.go",
+   "required": [
+    "name"
+   ]
+  },
+  "edit": {
+   "file": "internal/tools/builtin/edit.go",
+   "required": [
+    "new_str",
+    "old_str",
+    "path"
+   ]
+  },
+  "glob": {
+   "file": "internal/tools/builtin/search_ops.go",
+   "required": [
+    "pattern"
+   ]
+  },
+  "grep": {
+   "file": "internal/tools/builtin/search_ops.go",
+   "required": [
+    "pattern"
+   ]
+  },
+  "process_list": {
+   "file": "internal/tools/builtin/process_tools.go",
+   "required": []
+  },
+  "process_logs": {
+   "file": "internal/tools/builtin/process_tools.go",
+   "required": [
+    "process_id"
+   ]
+  },
+  "process_start": {
+   "file": "internal/tools/builtin/process_tools.go",
+   "required": [
+    "command"
+   ]
+  },
+  "process_status": {
+   "file": "internal/tools/builtin/process_tools.go",
+   "required": [
+    "process_id"
+   ]
+  },
+  "process_stop": {
+   "file": "internal/tools/builtin/process_tools.go",
+   "required": [
+    "process_id"
+   ]
+  },
+  "read": {
+   "file": "internal/tools/builtin/read.go",
+   "required": [
+    "path"
+   ]
+  },
+  "read_skill_resource": {
+   "file": "internal/skills/tools.go",
+   "required": [
+    "name",
+    "path"
+   ]
+  },
+  "request_user_input": {
+   "file": "internal/tools/builtin/ask_user.go",
+   "required": [
+    "questions"
+   ]
+  },
+  "search_tools": {
+   "file": "internal/tools/builtin/search_tools.go",
+   "required": [
+    "query"
+   ]
+  },
+  "session_reference": {
+   "file": "internal/tools/builtin/session_history.go",
+   "required": [
+    "branch_id",
+    "session_id",
+    "tip_id"
+   ]
+  },
+  "session_search": {
+   "file": "internal/tools/builtin/session_history.go",
+   "required": [
+    "query"
+   ]
+  },
+  "update_plan": {
+   "file": "internal/tools/builtin/update_plan.go",
+   "required": [
+    "plan"
+   ]
+  },
+  "webfetch": {
+   "file": "internal/tools/builtin/webfetch.go",
+   "required": [
+    "url"
+   ]
+  },
+  "write": {
+   "file": "internal/tools/builtin/write.go",
+   "required": [
+    "content",
+    "path"
+   ]
+  }
+ }
+}

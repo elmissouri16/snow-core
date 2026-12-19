@@ -78,3 +78,35 @@ default.
 
 `reference/` holds solutions that pass every hidden test; overlay it on a copy of
 `workspace/` to check the tests themselves.
+
+## Codebase lookups
+
+`codebase-lookup/` has six investigations and two multi-file edits on Snow's own
+source at commit `4e0a909`. Expected answers were computed from the syntax tree.
+Export the workspace first:
+
+```sh
+work="$(mktemp -d)"
+git archive 4e0a909 go.mod go.sum cmd internal pkg | tar -x -C "$work"
+python3 scripts/agent_bench.py --tasks benchmarks/codebase-lookup/tasks.json --repo "$work" \
+  --snow-variant NAME=CONFIG --provider opencode-go --model deepseek-v4.1-flash \
+  --repetitions 3 --jobs 3 --results build/evidence/codebase-lookup.json
+```
+
+Agents run with your permissions and can leave their workspace. The runner gives
+each workspace its own Git root and refuses `--workspaces` inside a repository,
+but that is not containment.
+
+### Code mode, December 2026: not adopted
+
+A `run_script` tool let the model call `read`, `grep` and `glob` from JavaScript
+and see only the printed result. With `deepseek-v4.1-flash`, 24 runs per setting:
+
+| Setting | Passed | Tokens per run | Cost per run | Seconds per run |
+|---|---|---|---|---|
+| Normal | 23/24 | 80,721 | $0.0033 | 38.0 |
+| Scripts beside direct tools | 21/24 | 89,092 | $0.0039 | 39.0 |
+| Scripts only for lookups | 23/24 | 88,174 | $0.0039 | 46.2 |
+
+The target was 15% fewer tokens than normal. Bash can already search and filter
+in one call. A setup with many MCP tools was not tested.

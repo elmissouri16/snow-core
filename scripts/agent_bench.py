@@ -96,6 +96,15 @@ def copy_workspace(source: Path, destination: Path) -> None:
     shutil.copytree(source, destination, ignore=ignored)
 
 
+def isolate_workspace(workspace: Path) -> None:
+    """Give a workspace its own Git root, so agents do not adopt a surrounding one."""
+    git = ["git", "-c", "user.name=bench", "-c", "user.email=bench@localhost", "-C", str(workspace)]
+    subprocess.run([*git, "init", "-q"], check=True)
+    (workspace / ".git/info/exclude").write_text(".snow-benchmark-session.db*\n")
+    subprocess.run([*git, "add", "-A"], check=True)
+    subprocess.run([*git, "commit", "-q", "--no-verify", "--no-gpg-sign", "--allow-empty", "-m", "start"], check=True)
+
+
 def time_wrapper() -> list[str]:
     time_bin = Path("/usr/bin/time")
     if not time_bin.exists():
@@ -318,6 +327,8 @@ def main() -> int:
     if args.workspaces:
         results_root = args.workspaces.resolve()
         results_root.mkdir(parents=True, exist_ok=True)
+        if subprocess.run(["git", "-C", str(results_root), "rev-parse"], capture_output=True).returncode == 0:
+            raise SystemExit("--workspaces must be outside any Git repository: agents can leave their workspace and change it")
         remove_run_root = False
     else:
         results_root = Path(tempfile.mkdtemp(prefix="snow-agent-bench-"))
@@ -330,6 +341,7 @@ def main() -> int:
         run_id = f"{index:04d}-{task['id']}-{agent.replace(':', '-')}-r{repetition}"
         workspace = results_root / run_id
         copy_workspace(source, workspace)
+        isolate_workspace(workspace)
         prompt = str(task["prompt"])
         command = agent_command(agent, args, prompt, workspace)
         print(f"[{index}/{len(jobs)}] {agent} {task['id']} repetition={repetition}", flush=True)
