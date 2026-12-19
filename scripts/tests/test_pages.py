@@ -30,6 +30,7 @@ PUBLIC_DOCUMENTS = (
     "plan-mode.md",
     "goals.md",
     "subagents.md",
+    "editors.md",
     "skills.md",
     "mcp.md",
     "plugins.md",
@@ -256,6 +257,7 @@ class PagesBuildTests(unittest.TestCase):
                     ("Plan Mode", "/docs/plan-mode.html"),
                     ("Thread Goals", "/docs/goals.html"),
                     ("Subagents", "/docs/subagents.html"),
+                    ("Code editors", "/docs/editors.html"),
                 ),
             ),
             (

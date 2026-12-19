@@ -123,6 +123,42 @@ func TestManagerBridgeNameCollisionGetsStableSuffix(t *testing.T) {
 	}
 }
 
+func TestManagerSSE(t *testing.T) {
+	server := testServer()
+	var authorized atomic.Bool
+	httpServer := httptest.NewServer(sdkmcp.NewSSEHandler(func(req *http.Request) *sdkmcp.Server {
+		authorized.Store(req.Header.Get("Authorization") == "Bearer token")
+		return server
+	}, nil))
+	defer httpServer.Close()
+	registry := tools.NewRegistry()
+	manager := NewManager(registry, Options{CWD: t.TempDir(), HostVersion: "test"})
+	defer manager.Close()
+	manager.ConnectAll(t.Context(), []publicmcp.ServerSpec{{ID: "demo", Transport: publicmcp.TransportSSE, URL: httpServer.URL, Headers: map[string]string{"Authorization": "Bearer token"}}})
+	if statuses := manager.Statuses(); len(statuses) != 1 || !statuses[0].Connected || !authorized.Load() {
+		t.Fatalf("statuses = %+v, header applied = %v", statuses, authorized.Load())
+	}
+	tool, ok := registry.Get("mcp_demo_echo_value")
+	if !ok {
+		t.Fatal("the server's tool is missing")
+	}
+	if result, err := tool.Run(t.Context(), json.RawMessage(`{"value":"hello"}`), nil); err != nil || result.IsError || !strings.Contains(result.Content[0].Text, "hello") {
+		t.Fatalf("result = %+v, err = %v", result, err)
+	}
+}
+
+func TestEventStreamsAreLimitedByEvent(t *testing.T) {
+	event := "data: " + strings.Repeat("x", maxCacheBytes/2) + "\r\n\r\n"
+	body := &boundedEventBody{ReadCloser: io.NopCloser(strings.NewReader(strings.Repeat(event, 4)))}
+	if n, err := io.Copy(io.Discard, body); err != nil || n != int64(4*len(event)) {
+		t.Fatalf("read %d, %v", n, err)
+	}
+	body = &boundedEventBody{ReadCloser: io.NopCloser(strings.NewReader(strings.Repeat("data: x\n", maxCacheBytes/4)))}
+	if _, err := io.Copy(io.Discard, body); err == nil {
+		t.Fatal("accepted an event over the limit")
+	}
+}
+
 func TestManagerStreamableHTTPNegotiatesLatestAndBridgesCapabilities(t *testing.T) {
 	ctx := t.Context()
 	server := testServer()

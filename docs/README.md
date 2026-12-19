@@ -16,6 +16,7 @@ New to Snow? Follow [Getting started](getting-started.md), then
 - [Sessions and branches](sessions.md): resume, fork, and revisit earlier work.
 - [Plan Mode](plan-mode.md): investigate and review a plan before implementing.
 - [Thread Goals](goals.md): continue an objective across turns with a budget.
+- [Code editors](editors.md): use Snow inside Zed, JetBrains IDEs, and other ACP editors.
 - [Subagents](subagents.md): delegate focused tasks and inspect their progress.
 - [Configuration](configuration.md): models, paths, permissions, and themes.
 

@@ -25,6 +25,8 @@ type Edit struct {
 	MaxFileBytes int
 	// MaxReplacements bounds replace_all match expansion.
 	MaxReplacements int
+	// Editor takes part in the change when one is connected.
+	Editor Editor
 }
 
 // NewEdit returns an Edit tool.
@@ -138,6 +140,15 @@ func (e *Edit) Run(ctx context.Context, args json.RawMessage, host tools.ToolHos
 		return tools.ErrorResult(fmt.Errorf("edit: file %q exceeds the maximum editable size of %d bytes", a.Path, maxFileBytes)), nil
 	}
 
+	path, err := guard.Resolve(a.Path)
+	if err != nil {
+		return tools.ErrorResult(fmt.Errorf("edit: %w", err)), nil
+	}
+	disk := string(data)
+	data, unsaved, err := e.Editor.text(ctx, path, data)
+	if err != nil {
+		return tools.ErrorResult(err), nil
+	}
 	content := string(data)
 	count := strings.Count(content, a.OldStr)
 	if count == 0 {
@@ -172,26 +183,36 @@ func (e *Edit) Run(ctx context.Context, args json.RawMessage, host tools.ToolHos
 		updated = strings.Replace(content, a.OldStr, a.NewStr, 1)
 	}
 
+	throughEditor := e.Editor.WriteFile != nil && len(updated) <= maxEditorText
+	if unsaved && !throughEditor {
+		return tools.ErrorResult(errUnsaved("edit", a.Path)), nil
+	}
 	diff := editDiff(content, updated, a.OldStr, a.NewStr, a.ReplaceAll)
 	if err := ctx.Err(); err != nil {
 		return tools.ErrorResult(err), nil
 	}
-	if _, limit := fileChangeHost(host); limit > 0 {
-		if path, err := guard.Resolve(a.Path); err == nil {
-			change := tools.FileChange{Path: path, BeforeHash: contentHash(data), AfterHash: contentHash([]byte(updated)), Mode: info.Mode().Perm()}
-			if len(data) <= limit {
-				change.Before = data
-			}
-			recordFileChange(ctx, host, change)
-		}
+	change := tools.FileChange{Path: path, BeforeHash: contentHash(data), AfterHash: contentHash([]byte(updated)), Mode: info.Mode().Perm()}
+	if _, limit := fileChangeHost(host); len(data) <= limit {
+		change.Before = data
 	}
-	snapshot := &rootedEditSnapshot{info: info, content: content}
-	if err := atomicReplaceRooted(ctx, rooted, []byte(updated), info.Mode().Perm(), true, snapshot); err != nil {
-		return tools.ErrorResult(fmt.Errorf("edit: %w", err)), nil
+	snapshot := &rootedEditSnapshot{info: info, content: disk}
+	note := ""
+	if throughEditor {
+		if err := snapshot.validate(ctx, rooted); err != nil {
+			return tools.ErrorResult(fmt.Errorf("edit: %w", err)), nil
+		}
+		if note, err = e.Editor.replace(ctx, host, rooted, change, updated); err != nil {
+			return tools.ErrorResult(fmt.Errorf("edit: %w", err)), nil
+		}
+	} else {
+		recordFileChange(ctx, host, change)
+		if err := atomicReplaceRooted(ctx, rooted, []byte(updated), info.Mode().Perm(), true, snapshot); err != nil {
+			return tools.ErrorResult(fmt.Errorf("edit: %w", err)), nil
+		}
 	}
 
 	return tools.ToolResult{
-		Content: []protocol.ContentBlock{protocol.NewTextBlock(fmt.Sprintf("Replaced %d occurrence(s) in %s", count, a.Path))},
+		Content: []protocol.ContentBlock{protocol.NewTextBlock(fmt.Sprintf("Replaced %d occurrence(s) in %s%s", count, a.Path, note))},
 		Details: tools.DiffDetails{Path: a.Path, Diff: diff},
 	}, nil
 }

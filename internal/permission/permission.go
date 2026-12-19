@@ -54,6 +54,9 @@ type Request struct {
 	Sandboxed bool `json:"-"`
 	// NeedsApproval makes allow mode ask too.
 	NeedsApproval bool `json:"-"`
+	// ToolCallID names the provider tool call that needs this decision. Hosts
+	// read it with RequestOrigin; it is not part of the public request.
+	ToolCallID string `json:"-"`
 }
 
 // Decision is the authorization outcome.

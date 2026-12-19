@@ -172,6 +172,17 @@ type Options struct {
 	// Nil keeps the tool directly visible but makes calls fail fast until an
 	// interactive surface enables manual replies.
 	UserInputHandler userinput.Handler
+	// NoUserInput omits the ask_user and request_user_input tools.
+	NoUserInput bool
+	// ExtraRoots are further folders that file tools may use. They add no
+	// project settings or instructions, and sandboxed commands cannot write
+	// there.
+	ExtraRoots []string
+	// AppendSystemPrompt follows the system prompt as user instructions.
+	AppendSystemPrompt string
+	// Editor connects the file and shell tools to a code editor. With the
+	// sandbox on, it only supplies unsaved text.
+	Editor builtin.Editor
 	// PermissionHandler resolves interactive ask-mode permission requests from
 	// a trusted host. Only ask mode uses it, and only when a handler or manual
 	// replies are enabled. Nil keeps ask-mode blocking unavailable (deny fast),

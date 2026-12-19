@@ -42,6 +42,20 @@ func ValidateSQLiteSession(path string) error {
 	return validateSQLiteSessionDB(db)
 }
 
+// storedSessionIdentity reads a session's ID and project without migrating it.
+// Both are empty when the file is not a readable session.
+func storedSessionIdentity(path string) (id, cwd string) {
+	db, err := sql.Open("sqlite", sqliteReadOnlyDSN(path))
+	if err != nil {
+		return "", ""
+	}
+	defer db.Close()
+	if err := db.QueryRow(`SELECT session_id, cwd FROM session_meta WHERE singleton=1`).Scan(&id, &cwd); err != nil {
+		return "", ""
+	}
+	return id, cwd
+}
+
 func inspectSQLiteSession(path, cwd string, updatedAt int64) (SessionInfo, bool, error) {
 	db, err := sql.Open("sqlite", sqliteReadOnlyDSN(path))
 	if err != nil {

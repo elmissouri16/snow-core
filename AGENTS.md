@@ -48,6 +48,7 @@ update the canonical document.
 
 ```text
 cmd/snow → cli → app → {tui | print | rpc}
+cli → acp → app (editor conversations; one runtime each)
 app → agent → {provider, tools, session, permission, context, compact}
 provider adapters → auth + protocol
 tui → app facades + protocol
@@ -61,7 +62,7 @@ web manager → client boundary → RPC workers → app (explicit activation onl
 - Keep `pkg/protocol` standard-library-only.
 - Treat `internal/` as unstable. Public contracts belong in `pkg/snowsdk`,
   `pkg/protocol`, or another dependency-light `pkg/*` package.
-- Keep turn execution serial. TUI, print, JSON, RPC, and SDK consumers observe
+- Keep turn execution serial. TUI, print, JSON, RPC, ACP, and SDK consumers observe
   the same normalized `protocol.AgentEvent` stream.
 - Preserve the append-only, parent-linked session tree and `BranchTip`
   projection when changing resume, branches, forks, or compaction. Full history

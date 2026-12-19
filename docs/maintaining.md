@@ -73,6 +73,7 @@ To reduce drift, use these documents as the primary references:
 | Complete Go SDK behavior | [`sdk-reference.md`](sdk-reference.md) |
 | Node JS/TS SDK usage and development | [`node-sdk.md`](node-sdk.md) and `sdk/node` |
 | Foreign-process control | [`rpc.md`](rpc.md) |
+| Code editors over ACP | [`editors.md`](editors.md) and `internal/acp` |
 | JavaScript extension API | [`plugin-extensions.md`](plugin-extensions.md) and `pkg/plugin` |
 | Branch-aware JS workflows, restrictions, lifecycle, and reload | [`plugin-workflows.md`](plugin-workflows.md) |
 | JS fixture format and generated test guide | [`scaffold/fixtures.md`](../internal/plugin/javascript/scaffold/fixtures.md) |

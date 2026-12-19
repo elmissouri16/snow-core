@@ -1,5 +1,15 @@
 # Known bugs
 
+## BUG-278: Go tests save sessions in the developer's real history
+
+- **Status:** Resolved — verified by counting stored sessions around a full test run.
+- **Severity:** Medium
+- **Surface:** Tests in `internal/app`, `internal/cli`, `internal/rpc`, and `pkg/snowsdk`.
+- **Evidence:** `SNOW_HOME` does not move saved sessions; they go to `~/.snow/sessions` unless `SNOW_SESSIONS_DIR` is set. Tests that start a durable session without setting it leave one behind on every run. A development machine held 12,176 such sessions out of 13,454, mostly from goal, fork, RPC, and SDK tests.
+- **Impact:** Session storage grows, and test sessions appear in lists that cover every project, including the list in code editors.
+- **Resolution:** `TestMain` in each affected package sets `SNOW_SESSIONS_DIR` to a temporary folder.
+- **Verification:** The full suite, run without `SNOW_SESSIONS_DIR`, adds no file to the real sessions folder.
+
 ## BUG-277: The goal-run worker test reads the event log before it is written
 
 - **Status:** Resolved — verified by reproducing the failure with a delayed log writer.

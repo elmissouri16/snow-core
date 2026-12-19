@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"io"
 	"os"
+	"path/filepath"
 	"strings"
 
 	"github.com/elmissouri16/snow-core/internal/tools"
@@ -17,6 +18,8 @@ import (
 type Write struct {
 	// Guard confines file access; if nil the tool denies all paths.
 	Guard *PathGuard
+	// Editor takes part in the change when one is connected.
+	Editor Editor
 }
 
 // NewWrite returns a Write tool.
@@ -86,7 +89,12 @@ func (w *Write) Run(ctx context.Context, args json.RawMessage, host tools.ToolHo
 	defer unlock()
 
 	mode := os.FileMode(0o644)
-	hasExisting := false
+	hasExisting, unsaved := false, false
+	var held []byte
+	path, err := guard.Resolve(a.Path)
+	if err != nil {
+		return tools.ErrorResult(fmt.Errorf("write: %w", err)), nil
+	}
 	var before string
 	previewAvailable := false
 	if file, info, openErr := openRootedRegular(rooted.root, rooted.name); openErr == nil {
@@ -95,7 +103,16 @@ func (w *Write) Run(ctx context.Context, args json.RawMessage, host tools.ToolHo
 
 		var unchanged bool
 		var readErr error
-		if info.Size() == int64(len(a.Content)) && (info.Size() > maxDiffInputBytes || len(a.Content) > maxDiffInputBytes) {
+		if w.Editor.ReadFile != nil && info.Size() <= maxEditorText {
+			var data []byte
+			if data, readErr = readUpTo(ctx, file, maxEditorText+1); readErr == nil {
+				held, unsaved, readErr = w.Editor.text(ctx, path, data)
+			}
+			if len(held) <= maxDiffInputBytes {
+				before, previewAvailable = string(held), true
+			}
+			unchanged = !unsaved && string(held) == a.Content
+		} else if info.Size() == int64(len(a.Content)) && (info.Size() > maxDiffInputBytes || len(a.Content) > maxDiffInputBytes) {
 			unchanged, readErr = readerMatchesString(ctx, file, a.Content)
 		} else {
 			var data []byte
@@ -125,23 +142,45 @@ func (w *Write) Run(ctx context.Context, args json.RawMessage, host tools.ToolHo
 	if err := ctx.Err(); err != nil {
 		return tools.ErrorResult(err), nil
 	}
+	throughEditor := w.Editor.WriteFile != nil && len(a.Content) <= maxEditorText
+	if unsaved && !throughEditor {
+		return tools.ErrorResult(errUnsaved("write", a.Path)), nil
+	}
+	change := tools.FileChange{Path: path, AfterHash: contentHash([]byte(a.Content)), Mode: mode}
 	if _, limit := fileChangeHost(host); limit > 0 {
 		original, err := readSnapshot(ctx, rooted, limit)
 		if err != nil {
 			return tools.ErrorResult(fmt.Errorf("write: read existing file: %w", err)), nil
 		}
-		if path, err := guard.Resolve(a.Path); err == nil {
-			recordFileChange(ctx, host, tools.FileChange{Path: path, BeforeHash: original.hash, Before: original.data,
-				AfterHash: contentHash([]byte(a.Content)), Mode: mode})
+		change.BeforeHash, change.Before = original.hash, original.data
+		if unsaved {
+			// Rewinding restores what the user had, saved or not.
+			change.BeforeHash, change.Before = contentHash(held), nil
+			if len(held) <= limit {
+				change.Before = held
+			}
 		}
 	}
 	emitProgress(host, "writing file", false, false)
 	defer emitProgress(host, "write finished", true, false)
-	if err := atomicReplaceRooted(ctx, rooted, []byte(a.Content), mode, hasExisting, nil); err != nil {
-		return tools.ErrorResult(fmt.Errorf("write: %w", err)), nil
+	note := ""
+	if throughEditor {
+		if !hasExisting {
+			if err := rooted.root.MkdirAll(filepath.Dir(rooted.name), 0o755); err != nil {
+				return tools.ErrorResult(fmt.Errorf("write: create parent dirs: %w", err)), nil
+			}
+		}
+		if note, err = w.Editor.replace(ctx, host, rooted, change, a.Content); err != nil {
+			return tools.ErrorResult(fmt.Errorf("write: %w", err)), nil
+		}
+	} else {
+		recordFileChange(ctx, host, change)
+		if err := atomicReplaceRooted(ctx, rooted, []byte(a.Content), mode, hasExisting, nil); err != nil {
+			return tools.ErrorResult(fmt.Errorf("write: %w", err)), nil
+		}
 	}
 	result := tools.ToolResult{
-		Content: []protocol.ContentBlock{protocol.NewTextBlock(fmt.Sprintf("Wrote %d bytes to %s", len(a.Content), a.Path))},
+		Content: []protocol.ContentBlock{protocol.NewTextBlock(fmt.Sprintf("Wrote %d bytes to %s%s", len(a.Content), a.Path, note))},
 	}
 	if hasExisting && previewAvailable && len(a.Content) <= maxDiffInputBytes {
 		result.Details = tools.DiffDetails{Path: a.Path, Diff: contentDiff(before, a.Content)}

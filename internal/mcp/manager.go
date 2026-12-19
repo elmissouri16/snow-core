@@ -120,6 +120,8 @@ type serverRuntime struct {
 type headerTransport struct {
 	base    http.RoundTripper
 	headers map[string]string
+	// perEvent bounds event streams by event instead of in total.
+	perEvent bool
 }
 
 func (m *Manager) now() time.Time {

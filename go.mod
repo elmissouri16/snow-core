@@ -17,6 +17,7 @@ require (
 	github.com/charmbracelet/ultraviolet v0.0.0-20260811164956-006e29f97886
 	github.com/charmbracelet/x/ansi v0.11.8
 	github.com/clipperhouse/displaywidth v0.11.0
+	github.com/coder/acp-go-sdk v0.20.0
 	github.com/dop251/goja v0.0.0-20260903201622-f87b40ad7341
 	github.com/google/jsonschema-go v0.4.3
 	github.com/klauspost/compress v1.20.2

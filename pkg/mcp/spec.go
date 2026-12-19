@@ -14,6 +14,8 @@ import (
 const (
 	TransportStdio          = "stdio"
 	TransportStreamableHTTP = "streamable-http"
+	// TransportSSE is the older HTTP transport that Streamable HTTP replaced.
+	TransportSSE = "sse"
 
 	LifecycleEager         = "eager"
 	LifecycleLazy          = "lazy"
@@ -26,7 +28,7 @@ const (
 var identifierRE = regexp.MustCompile(`^[a-z0-9][a-z0-9_-]{0,63}$`)
 
 // ServerSpec declares one MCP server. Stdio servers use Command plus Args;
-// Streamable HTTP servers use URL. Headers and Env values may reference an
+// Streamable HTTP and SSE servers use URL. Headers and Env values may reference an
 // environment variable as ${NAME}; Snow resolves it at connection time.
 type ServerSpec struct {
 	ID        string            `json:"id,omitempty"`
@@ -72,12 +74,12 @@ func (s ServerSpec) Validate() error {
 		if s.URL != "" {
 			return errors.New("mcp: stdio server cannot also declare url")
 		}
-	case TransportStreamableHTTP, "http":
+	case TransportStreamableHTTP, TransportSSE, "http":
 		if strings.TrimSpace(s.URL) == "" {
-			return errors.New("mcp: Streamable HTTP server url is required")
+			return errors.New("mcp: HTTP server url is required")
 		}
 		if s.Command != "" || len(s.Args) > 0 {
-			return errors.New("mcp: Streamable HTTP server cannot also declare command")
+			return errors.New("mcp: HTTP server cannot also declare command")
 		}
 	default:
 		return fmt.Errorf("mcp: unsupported transport %q", s.Transport)
@@ -125,6 +127,9 @@ func (s ServerSpec) EffectiveTransport() string {
 	}
 	return TransportStdio
 }
+
+// Remote reports whether the server is reached over the network.
+func (s ServerSpec) Remote() bool { return s.EffectiveTransport() != TransportStdio }
 
 const (
 	CacheStateValid    = "valid"
