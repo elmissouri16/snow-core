@@ -174,22 +174,9 @@ func (c *conversation) cost() *sdk.Cost {
 	return &sdk.Cost{Amount: amount, Currency: total.Cost.Currency}
 }
 
-// liveCall describes a running tool. Agent events omit arguments, so they come
-// from the stored assistant message, read once per batch of calls.
-func (c *stream) liveCall(event protocol.AgentEvent) toolCall {
-	arguments, ok := c.toolCalls.arguments(event.ToolCallID)
-	if !ok {
-		if messages, err := c.messages(); err == nil {
-			for _, message := range slices.Backward(messages) {
-				if message.Role == protocol.RoleAssistant {
-					c.toolCalls.remember(message)
-					break
-				}
-			}
-		}
-		arguments, _ = c.toolCalls.arguments(event.ToolCallID)
-	}
-	return describeTool(c.cwd, event.ToolName, arguments)
+// liveCall describes a running tool.
+func (s *stream) liveCall(event protocol.AgentEvent) toolCall {
+	return describeTool(s.cwd, event.ToolName, json.RawMessage(event.ToolArguments))
 }
 
 // replay sends a stored conversation to the editor.
@@ -298,7 +285,6 @@ type toolCalls struct {
 	mu     sync.Mutex
 	used   map[string]bool
 	active map[string]activeCall
-	args   map[string]json.RawMessage
 }
 
 type activeCall struct {
@@ -384,7 +370,6 @@ func (t *toolCalls) complete(providerID string, result toolResult, failed bool) 
 	defer t.mu.Unlock()
 	current := t.active[providerID]
 	delete(t.active, providerID)
-	delete(t.args, providerID)
 	status := sdk.ToolCallStatusCompleted
 	if failed {
 		status = sdk.ToolCallStatusFailed
@@ -407,28 +392,8 @@ func (t *toolCalls) finish() []sdk.SessionUpdate {
 	for _, providerID := range slices.Sorted(maps.Keys(t.active)) {
 		updates = append(updates, sdk.UpdateToolCall(t.active[providerID].id, sdk.WithUpdateStatus(sdk.ToolCallStatusFailed)))
 	}
-	t.active, t.args = nil, nil
+	t.active = nil
 	return updates
-}
-
-func (t *toolCalls) remember(message protocol.Message) {
-	t.mu.Lock()
-	defer t.mu.Unlock()
-	if t.args == nil {
-		t.args = make(map[string]json.RawMessage)
-	}
-	for _, block := range message.Content {
-		if block.Type == protocol.BlockToolCall {
-			t.args[block.ToolCallID] = block.Arguments
-		}
-	}
-}
-
-func (t *toolCalls) arguments(providerID string) (json.RawMessage, bool) {
-	t.mu.Lock()
-	defer t.mu.Unlock()
-	arguments, ok := t.args[providerID]
-	return arguments, ok
 }
 
 // toolCall is what the editor shows for one tool invocation.
