@@ -1,5 +1,14 @@
 # Known bugs
 
+## BUG-277: The goal-run worker test reads the event log before it is written
+
+- **Status:** Resolved — verified by reproducing the failure with a delayed log writer.
+- **Severity:** Low
+- **Surface:** Web goal-run test (`internal/cli/web_manager_execution_goal_test.go`).
+- **Evidence:** CI run 50488006340 failed `TestWebManagerGoalRunRealWorker` on macOS with `native completions=2 want 3`. Subscribers receive events through an asynchronous bus, so the next provider call can be observed before the preceding `turn_done` reaches the worker's log. A 150 ms delay in the log writer failed the test on every run.
+- **Resolution:** The test waits, up to a deadline, for the expected completed turns. Runtime behavior is unchanged.
+- **Verification:** All `internal/cli` tests pass with the delayed writer, and the real-worker tests pass repeated runs without it.
+
 ## BUG-276: Git inspection fixtures race Git's background maintenance
 
 - **Status:** Resolved — verified by watching the lock file and repeating the fixtures on macOS and Linux.

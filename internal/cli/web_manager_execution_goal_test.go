@@ -4,6 +4,7 @@ package cli
 
 import (
 	"encoding/json/v2"
+	"errors"
 	"fmt"
 	"net/url"
 	"os"
@@ -46,23 +47,36 @@ func (f *managerExecutionHTTP) rejectGoal(action string, values url.Values) {
 		f.t.Fatal("rejected goal reached provider")
 	}
 }
-func (f *managerExecutionHTTP) nativeTurns() []protocol.AgentEvent {
+
+// nativeTurns waits for the worker's event log to hold want completed goal turns.
+// Events reach the log through an asynchronous bus, so the next provider call
+// can be observed before the preceding turn_done is written.
+func (f *managerExecutionHTTP) nativeTurns(want int) []protocol.AgentEvent {
 	f.t.Helper()
-	data, err := os.ReadFile(filepath.Join(f.directory, "native-events.jsonl"))
-	if err != nil {
-		f.t.Fatal(err)
-	}
-	var turns []protocol.AgentEvent
-	for line := range strings.SplitSeq(strings.TrimSpace(string(data)), "\n") {
-		var event protocol.AgentEvent
-		if err := json.Unmarshal([]byte(line), &event); err != nil {
+	deadline := time.Now().Add(12 * time.Second)
+	for {
+		data, err := os.ReadFile(filepath.Join(f.directory, "native-events.jsonl"))
+		if err != nil && !errors.Is(err, os.ErrNotExist) {
 			f.t.Fatal(err)
 		}
-		if event.Type == protocol.EvTurnDone && event.TurnOrigin == "goal" {
-			turns = append(turns, event)
+		var turns []protocol.AgentEvent
+		for line := range strings.Lines(string(data)) {
+			if !strings.HasSuffix(line, "\n") {
+				break
+			}
+			var event protocol.AgentEvent
+			if err := json.Unmarshal([]byte(line), &event); err != nil {
+				f.t.Fatal(err)
+			}
+			if event.Type == protocol.EvTurnDone && event.TurnOrigin == "goal" {
+				turns = append(turns, event)
+			}
 		}
+		if len(turns) >= want || time.Now().After(deadline) {
+			return turns
+		}
+		time.Sleep(10 * time.Millisecond)
 	}
-	return turns
 }
 
 // Actual web HTTP -> production manager -> private test-binary RPC child ->
@@ -95,7 +109,7 @@ func TestWebManagerGoalRunRealWorker(t *testing.T) {
 			t.Fatal("native turn rotated run/Stop authority")
 		}
 	}
-	turns := f.nativeTurns()
+	turns := f.nativeTurns(3)
 	if len(turns) != 3 {
 		t.Fatalf("native completions=%d want 3", len(turns))
 	}
