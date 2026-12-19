@@ -69,7 +69,12 @@ func (c *conversation) editorPath(path string) string {
 // tool call that asked for it.
 func (c *conversation) runCommand(ctx context.Context, command builtin.EditorCommand) (builtin.EditorResult, error) {
 	limit := int64(command.OutputLimit)
-	terminal, err := c.server.conn.CreateTerminal(ctx, sdk.CreateTerminalRequest{
+	// Stop must not lose the ID of a terminal the editor is still opening:
+	// without it the command could not be stopped.
+	opening, giveUp := context.WithCancel(context.WithoutCancel(ctx))
+	defer giveUp()
+	defer context.AfterFunc(ctx, func() { time.AfterFunc(terminalTimeout, giveUp) })()
+	terminal, err := c.server.conn.CreateTerminal(opening, sdk.CreateTerminalRequest{
 		SessionId: c.id, Command: "/bin/sh",
 		// The command must not wait for keys in the user's terminal.
 		Args: []string{"-c", "exec </dev/null; " + command.Command},
