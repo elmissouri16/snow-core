@@ -93,6 +93,7 @@ type editor struct {
 	unsaved     map[string]string // unsaved text by path
 	paths       []string          // file requests in order
 	terminals   []*fakeTerminal
+	opening     time.Duration // how long a new terminal's ID takes to arrive
 }
 
 func (e *editor) SessionUpdate(_ context.Context, n sdk.SessionNotification) error {

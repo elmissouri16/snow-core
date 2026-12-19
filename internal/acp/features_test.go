@@ -83,9 +83,11 @@ func (e *editor) CreateTerminal(_ context.Context, request sdk.CreateTerminalReq
 		close(terminal.exited)
 	}()
 	e.mu.Lock()
-	defer e.mu.Unlock()
 	e.terminals = append(e.terminals, terminal)
-	return sdk.CreateTerminalResponse{TerminalId: sdk.TerminalId(fmt.Sprintf("term-%d", len(e.terminals)-1))}, nil
+	id, opening := sdk.TerminalId(fmt.Sprintf("term-%d", len(e.terminals)-1)), e.opening
+	e.mu.Unlock()
+	time.Sleep(opening)
+	return sdk.CreateTerminalResponse{TerminalId: id}, nil
 }
 
 func (e *editor) terminal(id sdk.TerminalId) *fakeTerminal {
@@ -286,19 +288,29 @@ func TestCommandsRunInTheEditorTerminal(t *testing.T) {
 		t.Fatalf("the model received %q", stored)
 	}
 
-	go func() {
-		for e.terminalCount() < 2 {
-			time.Sleep(5 * time.Millisecond)
+	// Stop both while the editor is still opening the terminal and once the
+	// command runs.
+	for i, opening := range []time.Duration{200 * time.Millisecond, 0} {
+		e.mu.Lock()
+		e.opening = opening
+		e.mu.Unlock()
+		go func() {
+			for e.terminalCount() < i+2 {
+				time.Sleep(5 * time.Millisecond)
+			}
+			if opening == 0 {
+				time.Sleep(200 * time.Millisecond)
+			}
+			_ = e.conn.Cancel(context.Background(), sdk.CancelNotification{SessionId: id})
+		}()
+		if reason := e.prompt(id, "slow"); reason != sdk.StopReasonCancelled {
+			t.Fatalf("stop reason %q", reason)
 		}
-		_ = e.conn.Cancel(context.Background(), sdk.CancelNotification{SessionId: id})
-	}()
-	if reason := e.prompt(id, "slow"); reason != sdk.StopReasonCancelled {
-		t.Fatalf("stop reason %q", reason)
-	}
-	select {
-	case <-e.terminal("term-1").exited:
-	case <-time.After(10 * time.Second):
-		t.Fatal("Stop left the command running")
+		select {
+		case <-e.terminal(sdk.TerminalId(fmt.Sprintf("term-%d", i+1))).exited:
+		case <-time.After(10 * time.Second):
+			t.Fatalf("Stop left command %d running", i+1)
+		}
 	}
 }
 
