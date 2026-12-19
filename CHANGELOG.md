@@ -5,6 +5,24 @@ also include the generated GitHub comparison for the tagged commit.
 
 ## [Unreleased]
 
+## [0.1.0-alpha.11] - 2026-12-19
+
+This alpha makes Snow feel faster and runs it in more places. Answers are
+formatted while they stream, file search and file changes take a fraction of
+the time, and long conversations reopen two to three times faster. `snow acp`
+runs Snow inside code editors, `/rewind` undoes Snow's file changes, and macOS
+gets an optional sandbox for shell commands.
+
+Before upgrading:
+
+- Named ChatGPT accounts are gone. If you used one, run `snow login chatgpt`.
+- Source builds need Go 1.27.5. The published binaries do not need Go.
+- `webfetch` no longer imitates Chrome, so some sites may refuse it.
+
+This release also stops encoded control characters in a model's answer from
+reaching the terminal. It remains an alpha: APIs, configuration, and stored
+formats may still change.
+
 ### Added
 
 - `snow acp` runs Snow inside code editors that support the Agent Client
