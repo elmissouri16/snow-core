@@ -21,6 +21,8 @@ type Read struct {
 	MaxOutputBytes int
 	// Guard confines file access; if nil the tool denies all paths.
 	Guard *PathGuard
+	// Editor supplies unsaved text.
+	Editor Editor
 }
 
 // DefaultMaxOutputBytes is the default tool result cap.
@@ -91,7 +93,7 @@ func (r *Read) Run(ctx context.Context, args json.RawMessage, host tools.ToolHos
 		return tools.ErrorResult(fmt.Errorf("read: %w", err)), nil
 	}
 
-	file, _, err := openRootedRegular(rooted.root, rooted.name)
+	file, info, err := openRootedRegular(rooted.root, rooted.name)
 	if err != nil {
 		if os.IsNotExist(err) {
 			return tools.ErrorResult(fmt.Errorf("read: file %q does not exist", a.Path)), nil
@@ -112,6 +114,26 @@ func (r *Read) Run(ctx context.Context, args json.RawMessage, host tools.ToolHos
 	if _, err := file.Seek(0, io.SeekStart); err != nil {
 		return tools.ErrorResult(fmt.Errorf("read: reset file: %w", err)), nil
 	}
+	var source io.Reader = file
+	if r.Editor.ReadFile != nil && info.Size() <= maxEditorText {
+		disk, err := readUpTo(ctx, file, maxEditorText+1)
+		if err != nil {
+			return tools.ErrorResult(fmt.Errorf("read: %w", err)), nil
+		}
+		path, err := guard.Resolve(a.Path)
+		if err != nil {
+			return tools.ErrorResult(fmt.Errorf("read: %w", err)), nil
+		}
+		text, _, err := r.Editor.text(ctx, path, disk)
+		if err != nil {
+			return tools.ErrorResult(err), nil
+		}
+		source = bytes.NewReader(text)
+		if len(disk) > maxEditorText {
+			// The file grew while it was read.
+			source = io.MultiReader(source, file)
+		}
+	}
 
 	maxBytes := r.MaxOutputBytes
 	if maxBytes <= 0 {
@@ -126,10 +148,10 @@ func (r *Read) Run(ctx context.Context, args json.RawMessage, host tools.ToolHos
 		readLimit := max(maxBytes+utf8.UTFMax,
 			// integer overflow guard
 			maxBytes)
-		content, err = readUpTo(ctx, file, readLimit)
+		content, err = readUpTo(ctx, source, readLimit)
 		truncated = len(content) > maxBytes
 	} else {
-		content, truncated, err = readLineWindow(ctx, file, a.Offset, a.Limit, maxBytes)
+		content, truncated, err = readLineWindow(ctx, source, a.Offset, a.Limit, maxBytes)
 	}
 	if err != nil {
 		return tools.ErrorResult(fmt.Errorf("read: %w", err)), nil
@@ -201,7 +223,7 @@ func readUpTo(ctx context.Context, reader io.Reader, max int) ([]byte, error) {
 // readLineWindow preserves the historical 1-based offset/limit behavior while
 // avoiding allocation for lines outside the requested window. ReadSlice keeps
 // even a single very long line bounded by the output budget.
-func readLineWindow(ctx context.Context, file *os.File, offset, limit *int, maxBytes int) ([]byte, bool, error) {
+func readLineWindow(ctx context.Context, file io.Reader, offset, limit *int, maxBytes int) ([]byte, bool, error) {
 	start := 1
 	if offset != nil && *offset > 1 {
 		start = *offset

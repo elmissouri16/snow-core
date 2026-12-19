@@ -64,6 +64,7 @@ class RenderedPagesValidationTests(unittest.TestCase):
             "plan-mode",
             "goals",
             "subagents",
+            "editors",
             "skills",
             "mcp",
             "plugins",

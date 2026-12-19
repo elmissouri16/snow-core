@@ -90,7 +90,9 @@ func (rt *serverRuntime) connectLive(parent context.Context) error {
 		cmd.Stderr = rt.manager.opts.ServerStderr
 		transport = &boundedCommandTransport{command: cmd, maxMessageBytes: maxCacheBytes}
 	case publicmcp.TransportStreamableHTTP:
-		transport = &sdkmcp.StreamableClientTransport{Endpoint: rt.spec.URL, HTTPClient: &http.Client{Transport: headerTransport{base: http.DefaultTransport, headers: resolveMap(rt.spec.Headers)}}}
+		transport = &sdkmcp.StreamableClientTransport{Endpoint: rt.spec.URL, HTTPClient: rt.httpClient()}
+	case publicmcp.TransportSSE:
+		transport = &sseTransport{sdkmcp.SSEClientTransport{Endpoint: rt.spec.URL, HTTPClient: rt.httpClient()}}
 	default:
 		return fmt.Errorf("unsupported transport %q", rt.spec.Transport)
 	}
@@ -373,8 +375,39 @@ func (rt *serverRuntime) bridgeDescriptors(capabilities []string, used map[strin
 	return descriptors
 }
 
+// sseTransport keeps the event stream open after connecting. The SDK ties it to
+// the context of Connect, which ends once the connection is set up.
+type sseTransport struct{ sdkmcp.SSEClientTransport }
+
+type sseConnection struct {
+	sdkmcp.Connection
+	cancel context.CancelFunc
+}
+
+func (t *sseTransport) Connect(ctx context.Context) (sdkmcp.Connection, error) {
+	streamCtx, cancel := context.WithCancel(context.WithoutCancel(ctx))
+	stop := context.AfterFunc(ctx, cancel)
+	connection, err := t.SSEClientTransport.Connect(streamCtx)
+	if err != nil {
+		cancel()
+		return nil, err
+	}
+	stop()
+	return &sseConnection{connection, cancel}, nil
+}
+
+func (c *sseConnection) Close() error {
+	defer c.cancel()
+	return c.Connection.Close()
+}
+
+func (rt *serverRuntime) httpClient() *http.Client {
+	// An SSE server answers everything on one response that stays open.
+	return &http.Client{Transport: headerTransport{base: http.DefaultTransport, headers: resolveMap(rt.spec.Headers), perEvent: rt.spec.EffectiveTransport() == publicmcp.TransportSSE}}
+}
+
 func (rt *serverRuntime) risk() permission.Risk {
-	if rt.spec.EffectiveTransport() == publicmcp.TransportStreamableHTTP {
+	if rt.spec.Remote() {
 		return permission.RiskNet
 	}
 	return permission.RiskExec
@@ -692,6 +725,10 @@ func (t headerTransport) RoundTrip(req *http.Request) (*http.Response, error) {
 		_ = response.Body.Close()
 		return nil, errors.New("MCP HTTP response exceeds size limit")
 	}
+	if t.perEvent && strings.HasPrefix(response.Header.Get("Content-Type"), "text/event-stream") {
+		response.Body = &boundedEventBody{ReadCloser: response.Body}
+		return response, nil
+	}
 	response.Body = &boundedResponseBody{ReadCloser: response.Body, remaining: maxCacheBytes}
 	return response, nil
 }
@@ -720,6 +757,34 @@ func (r *boundedResponseBody) Read(p []byte) (int, error) {
 		return delivered, errors.New("MCP HTTP response exceeds size limit")
 	}
 	r.remaining -= n
+	return n, err
+}
+
+// boundedEventBody limits each event of a stream rather than the whole stream.
+type boundedEventBody struct {
+	io.ReadCloser
+	size    int
+	newline bool
+}
+
+func (r *boundedEventBody) Read(p []byte) (int, error) {
+	n, err := r.ReadCloser.Read(p)
+	for _, b := range p[:n] {
+		r.size++
+		switch b {
+		case '\r':
+		case '\n':
+			if r.newline {
+				r.size = 0
+			}
+			r.newline = true
+		default:
+			r.newline = false
+		}
+	}
+	if r.size > maxCacheBytes {
+		return 0, errors.New("MCP HTTP event exceeds size limit")
+	}
 	return n, err
 }
 

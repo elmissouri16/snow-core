@@ -66,6 +66,7 @@ for pages_public_document in \
 	docs/plan-mode.md \
 	docs/goals.md \
 	docs/subagents.md \
+	docs/editors.md \
 	docs/skills.md \
 	docs/mcp.md \
 	docs/plugins.md \

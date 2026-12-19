@@ -69,6 +69,7 @@ func (a *Agent) admitTool(ctx context.Context, name, callID string, raw json.Raw
 		Reason: analysis.Summary, Effects: slices.Clone(analysis.Effects), Capabilities: slices.Clone(analysis.Capabilities),
 		Unknown: analysis.Unknown, Rememberable: analysis.Rememberable, ScopeKey: analysis.ScopeKey, ScopeLabel: analysis.ScopeLabel,
 		Plugin: origin, Sandboxed: analysis.Sandboxed, NeedsApproval: analysis.NeedsApproval,
+		ToolCallID: callID,
 	}
 	if origin != nil {
 		// Keep exact host arguments and existing analysis scope, but never reuse

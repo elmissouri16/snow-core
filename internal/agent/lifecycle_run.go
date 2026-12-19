@@ -20,6 +20,9 @@ import (
 	"github.com/elmissouri16/snow-core/pkg/protocol"
 )
 
+// ErrMaxTurns reports that a turn used every allowed provider request.
+var ErrMaxTurns = errors.New("agent: max turns reached")
+
 func (a *Agent) WaitGoal(ctx context.Context) error {
 	if ctx == nil {
 		ctx = context.Background()
@@ -409,7 +412,7 @@ func (a *Agent) run(ctx context.Context) error {
 	for {
 		if a.opts.MaxTurns > 0 && turn >= a.opts.MaxTurns {
 			a.publish(protocol.AgentEvent{Type: protocol.EvError, Message: "max turns reached"})
-			return errors.New("agent: max turns reached")
+			return ErrMaxTurns
 		}
 		turn++
 
@@ -598,7 +601,7 @@ func (a *Agent) run(ctx context.Context) error {
 				queued, ok, limited := a.takeQueuedInput(true, canContinue)
 				if limited {
 					a.publish(protocol.AgentEvent{Type: protocol.EvError, Message: "max turns reached"})
-					return errors.New("agent: max turns reached")
+					return ErrMaxTurns
 				}
 				if ok {
 					if deliverErr := a.deliverQueuedInput(ctx, queued); deliverErr != nil {
@@ -672,7 +675,7 @@ func (a *Agent) run(ctx context.Context) error {
 		queued, ok, limited := a.takeQueuedInput(naturalStop, canContinue)
 		if limited {
 			a.publish(protocol.AgentEvent{Type: protocol.EvError, Message: "max turns reached"})
-			return errors.New("agent: max turns reached")
+			return ErrMaxTurns
 		}
 		if ok {
 			if err := a.deliverQueuedInput(ctx, queued); err != nil {

@@ -12,6 +12,7 @@ import (
 	"unicode"
 
 	"github.com/elmissouri16/snow-core/internal/compact"
+	"github.com/elmissouri16/snow-core/internal/permission"
 	planpkg "github.com/elmissouri16/snow-core/internal/plan"
 	"github.com/elmissouri16/snow-core/internal/session"
 	"github.com/elmissouri16/snow-core/internal/tools"
@@ -553,6 +554,7 @@ func (a *Agent) runTool(ctx context.Context, tool tools.Tool, rawArgs json.RawMe
 	if host != nil {
 		host = &progressHost{ToolHost: host, agent: a, callID: callID, name: name}
 	}
+	ctx = permission.WithOrigin(ctx, permission.Origin{ToolCallID: callID, Agent: a.opts.Identity.Clone()})
 	res, err := tool.Run(ctx, rawArgs, host)
 	if err != nil {
 		return tools.ErrorResult(err)

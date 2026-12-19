@@ -34,6 +34,8 @@ type Bash struct {
 	Sandbox ShellSandbox
 	// Timeout caps execution. Defaults to 5m.
 	Timeout time.Duration
+	// Editor runs the root agent's commands in its terminal when connected.
+	Editor Editor
 }
 
 // NewBash returns a Bash tool with defaults.
@@ -112,6 +114,10 @@ func (b *Bash) Run(ctx context.Context, args json.RawMessage, host tools.ToolHos
 		if requestedMS < capMS {
 			timeout = time.Duration(requestedMS) * time.Millisecond
 		}
+	}
+
+	if b.inEditor(ctx) {
+		return b.runInEditor(ctx, a.Command, timeout, host), nil
 	}
 
 	runCtx := ctx

@@ -94,9 +94,13 @@ func New(ctx context.Context, opts Options) (result *App, retErr error) {
 		CWD: absCWD, MaxRunning: cfg.Processes.MaxRunning, MaxRecords: cfg.Processes.MaxRecords,
 		RetainedOutputBytes: cfg.Processes.RetainedOutputBytes, MaxLogReadBytes: cfg.ToolOutputLimit(),
 	})
-	toolGuard := builtin.NewPathGuard([]string{absCWD}, absCWD)
+	roots := append([]string{absCWD}, opts.ExtraRoots...)
+	toolGuard := builtin.NewPathGuard(roots, absCWD)
 	shellSandbox, sandboxDiagnostics := startShellSandbox(ctx, cfg, absCWD, authPath, configPath)
 	configDiagnostics = append(configDiagnostics, sandboxDiagnostics...)
+	if shellSandbox.Enabled {
+		opts.Editor.WriteFile, opts.Editor.RunCommand = nil, nil
+	}
 	guardCommitted := false
 	defer func() {
 		if !guardCommitted {
@@ -108,10 +112,12 @@ func New(ctx context.Context, opts Options) (result *App, retErr error) {
 		BashTimeout:         cfg.BashTimeout(),
 		ShellProtectedPaths: cfg.ShellProtectedPaths,
 		Sandbox:             shellSandbox,
-		Roots:               []string{absCWD},
+		Roots:               roots,
 		CWD:                 absCWD,
 		Guard:               toolGuard,
 		SearchPolicy:        searchPolicy,
+		NoUserInput:         opts.NoUserInput,
+		Editor:              opts.Editor,
 	}
 	// Register builtins. The explicit tool allowlist is applied after Agent
 	// Skills register their built-in capabilities so it remains a true upper
@@ -478,7 +484,7 @@ func New(ctx context.Context, opts Options) (result *App, retErr error) {
 
 	// Host (path roots + progress bridge).
 	inputBroker = userinput.New(opts.UserInputHandler)
-	host := &toolHost{cwd: absCWD, roots: []string{absCWD}, perm: perm, reg: reg, userInput: inputBroker}
+	host := &toolHost{cwd: absCWD, roots: roots, perm: perm, reg: reg, userInput: inputBroker}
 
 	// Extensions are initialized after builtins and the session exist, but
 	// before the agent is constructed. This makes registration deterministic
@@ -523,7 +529,7 @@ func New(ctx context.Context, opts Options) (result *App, retErr error) {
 	var mcpStatuses []publicmcp.Status
 	if !opts.NoMCP {
 		mcpManager = internalmcp.NewManager(reg, internalmcp.Options{
-			CWD: projectInputRoot, Roots: []string{projectInputRoot}, HostName: "snow", HostVersion: buildVersion, MaxOutputBytes: cfg.ToolOutputLimit(),
+			CWD: projectInputRoot, Roots: append([]string{projectInputRoot}, opts.ExtraRoots...), HostName: "snow", HostVersion: buildVersion, MaxOutputBytes: cfg.ToolOutputLimit(),
 			CacheRoot: startup.globalDir,
 		})
 		mcpManager.Initialize(ctx, mcpDeclarations)
@@ -660,7 +666,7 @@ func New(ctx context.Context, opts Options) (result *App, retErr error) {
 		}
 	}
 	loader := ctxpkg.NewLoader(cfg.ContextCapBytes, false)
-	assembly := loader.Assemble(absCWD, preamble, "")
+	assembly := loader.Assemble(absCWD, preamble, opts.AppendSystemPrompt)
 	projectBasePrompt := assembly.Render()
 	rootSystemPrompt := projectBasePrompt
 	if mcpManager != nil {
@@ -847,7 +853,7 @@ func New(ctx context.Context, opts Options) (result *App, retErr error) {
 			// RiskRead is allowed by that service; this keeps headless children
 			// safe while preserving normal TUI attribution for bash approvals.
 			childPerm := childPermissionService(perm, capabilities, cfg.Subagents.Recursive)
-			childHost := &toolHost{cwd: absCWD, roots: []string{absCWD}, perm: childPerm, reg: childReg}
+			childHost := &toolHost{cwd: absCWD, roots: roots, perm: childPerm, reg: childReg}
 			childProvider, childModel, err := runtimeSelection.childSelection(childCtx, spec.State.Provider, spec.State.Model)
 			if err != nil {
 				_ = childStore.Close()

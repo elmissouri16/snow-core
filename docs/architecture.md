@@ -97,6 +97,7 @@ keeps UI dependencies out of core packages.
 │   ├── filehistory/         # private originals and change log behind file rewind
 │   ├── auth/                # credential model and memory/file stores
 │   ├── buildinfo/           # single linked build-version default
+│   ├── acp/                 # Agent Client Protocol server for code editors
 │   ├── cli/                 # Cobra commands, surface dispatch, CLI fixtures/tests
 │   ├── compact/             # context compaction planner and apply implementation
 │   ├── config/              # global config defaults, load/save, path helpers
@@ -172,6 +173,7 @@ keeps UI dependencies out of core packages.
 | `internal/mcp` | Official-SDK MCP manager and tool/resource bridges |
 | `internal/skills` | Agent Skills parser, catalog, and activation tools |
 | `internal/provider` | `Provider` interface, registry, and adapters |
+| `internal/acp` | Agent Client Protocol v1 server for code editors; translates between the protocol and one app runtime per conversation |
 | `internal/rpc` | JSONL stdin/stdout control plane; eager, runtime-free catalog and allowlisted local control startup |
 | `internal/hostcontrol` | Runtime-free allowlisted defaults/provider-status/API-key service over local config/auth helpers; no app/provider/session initialization |
 | `internal/hostops` | Runtime-free descriptor-pinned CREATE and explicitly released anonymous HTTPS clone; fixed Git/helper, process-group/liveness supervision; no activation or manager DB |
@@ -234,6 +236,7 @@ Source placement rationale and maintainer command usage are documented in
 
 ```text
 cmd/snow → cli → app → {tui | print | rpc}
+cli → acp → app (editor conversations; one runtime each)
 app → agent → {provider, tools, session, permission, context, compact}
 provider adapters → auth + protocol
 tui → app facades + protocol
@@ -257,6 +260,46 @@ normalizes and stores the value before passing it to RPC and
 MCP handshakes. Go SDK sessions seed the same linked value. Release builds
 replace the symbol through `-ldflags -X`, while untagged builds remain
 `0.1.0-dev`.
+
+### Code editors over ACP
+
+`snow acp` serves the Agent Client Protocol, version 1, on standard input and
+output using `github.com/coder/acp-go-sdk`. `internal/acp` is a translator with
+no agent loop of its own, and it is separate from JSONL RPC, whose contract it
+does not change:
+
+- Each editor conversation owns one `app.App` with its own working directory
+  and session store. Runtimes outlive the request that created them and end
+  with the conversation or the connection.
+- Agent events become session updates in order. A bounded per-conversation
+  queue sits between the event bus, which drops a subscriber that stalls for a
+  second, and an editor that can pause for longer. A write that blocks for 30
+  seconds ends the connection.
+- Before a prompt returns, its events are drained and unfinished tool calls are
+  closed. Stop also aborts child agents and reports `cancelled`.
+- Permission requests carry their tool call through `permission.RequestOrigin`,
+  so an approval attaches to the call that the editor already shows. Every
+  outcome except an offered allow choice denies.
+- Provider tool-call IDs can repeat, so the editor sees IDs that are unique in
+  the conversation. Edit and write diffs come from the stored preview; a
+  shortened preview is shown as text rather than as a wrong diff.
+- Replay is limited to 4,000 messages and leaves out provider-private and
+  internal data. Conversation lists open only the databases of the requested
+  page.
+- Optional features follow the editor's announced capabilities. Structured user
+  input is registered only with form support, and goals are not continued
+  automatically, because an editor cannot show or stop them.
+- `builtin.Editor` lets file tools use the editor's text and lets the root
+  agent's commands run in its terminal. Path checks, approvals, and rewind
+  records stay in the tools. `app.New` removes writes and commands from it when
+  the sandbox is on.
+- Subagents become child sessions, announced before their first update. Their
+  only accepted request is cancel.
+- The Go SDK lacks ACP's draft fork points. Snow detects one in `session/fork`
+  and rejects it, because copying the whole conversation would ignore it.
+
+Protocol tests run a real client connection against a local scripted model. The
+[ACP test kit](https://github.com/agentclientprotocol/acp-tck) is a manual check.
 
 ### JSON serialization policy
 
@@ -1294,7 +1337,7 @@ provider registration, and new native modes remain outside this milestone.
 
 `internal/mcp` uses the official `modelcontextprotocol/go-sdk` v1.7.0. It
 negotiates the current stateless `2026-07-28` protocol and the SDK's supported
-legacy revisions across stdio and Streamable HTTP. Server tools become
+legacy revisions across stdio, Streamable HTTP, and the older SSE transport. Server tools become
 permissioned `mcp_<server>_<tool>` descriptors. Resources, templates,
 subscriptions, and prompts use generic namespaced bridges; tool-list changes
 atomically refresh the registry and BM25 index. Static HTTP headers and stdio

@@ -141,7 +141,8 @@ the Web approval card.
 
 ## Current limitations
 
-- Snow supports local stdio and remote Streamable HTTP servers.
+- Snow supports local stdio and remote Streamable HTTP servers. For an older
+  server that offers only SSE, set `"transport": "sse"` and its `url`.
 - Snow does not provide an interactive MCP OAuth callback flow.
 - Supply an existing bearer token through an environment-backed header.
 - Use [Plugins](plugins.md) for Snow-specific lifecycle hooks and agent events.

@@ -2,6 +2,7 @@ package session
 
 import (
 	"cmp"
+	"context"
 	"crypto/sha256"
 	"errors"
 	"fmt"
@@ -509,6 +510,95 @@ func (f *FileIndex) List(cwd string) ([]SessionInfo, error) {
 		}
 	}
 	slices.SortFunc(out, func(a, b SessionInfo) int { return cmp.Compare(b.UpdatedAt, a.UpdatedAt) })
+	return out, nil
+}
+
+// ListPage returns sessions of every project, most recently updated first. It
+// opens only the databases of the requested page, because a history can hold
+// thousands. offset counts database files; next is the offset of the following
+// page, or zero at the end.
+func (f *FileIndex) ListPage(offset, limit int) (infos []SessionInfo, next int, err error) {
+	databases, err := f.databases()
+	if err != nil {
+		return nil, 0, err
+	}
+	for i := max(offset, 0); i < len(databases); i++ {
+		if len(infos) == limit {
+			return infos, i, nil
+		}
+		_, cwd := storedSessionIdentity(databases[i].path)
+		if info, ok := databases[i].inspect(cwd); ok {
+			infos = append(infos, info)
+		}
+	}
+	return infos, 0, nil
+}
+
+// Find returns the listed session with this ID from any project.
+func (f *FileIndex) Find(ctx context.Context, id string) (SessionInfo, error) {
+	databases, err := f.databases()
+	if err != nil {
+		return SessionInfo{}, err
+	}
+	for _, database := range databases {
+		if err := ctx.Err(); err != nil {
+			return SessionInfo{}, err
+		}
+		stored, cwd := storedSessionIdentity(database.path)
+		if stored != id || id == "" {
+			continue
+		}
+		if info, ok := database.inspect(cwd); ok {
+			return info, nil
+		}
+	}
+	return SessionInfo{}, ErrNotFound
+}
+
+// sessionDatabase is one database file below the sessions root.
+type sessionDatabase struct {
+	dir, path string
+	updatedAt int64
+}
+
+// inspect reads a session, which List finds only in its project's directory.
+func (d sessionDatabase) inspect(cwd string) (SessionInfo, bool) {
+	if cwd == "" || d.dir != EncodeCWD(cwd) && d.dir != legacyEncodeCWD(cwd) {
+		return SessionInfo{}, false
+	}
+	info, include, err := inspectInventorySession(d.path, cwd, d.updatedAt)
+	return info, include && err == nil
+}
+
+// databases finds the session files of every project, newest first.
+func (f *FileIndex) databases() ([]sessionDatabase, error) {
+	dirs, err := os.ReadDir(f.Root)
+	if err != nil && !os.IsNotExist(err) {
+		return nil, err
+	}
+	var out []sessionDatabase
+	for _, dir := range dirs {
+		if !dir.IsDir() {
+			continue
+		}
+		files, err := os.ReadDir(filepath.Join(f.Root, dir.Name()))
+		if err != nil {
+			continue
+		}
+		for _, file := range files {
+			if !strings.HasSuffix(file.Name(), ".db") {
+				continue
+			}
+			info, err := file.Info()
+			if err != nil || !info.Mode().IsRegular() || !singleLink(info) {
+				continue
+			}
+			out = append(out, sessionDatabase{dir.Name(), filepath.Join(f.Root, dir.Name(), file.Name()), info.ModTime().UnixMilli()})
+		}
+	}
+	slices.SortFunc(out, func(a, b sessionDatabase) int {
+		return cmp.Or(cmp.Compare(b.updatedAt, a.updatedAt), cmp.Compare(a.path, b.path))
+	})
 	return out, nil
 }
 

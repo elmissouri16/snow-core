@@ -15,6 +15,27 @@ import (
 // or deny; an error resolves the request to deny.
 type Handler func(ctx context.Context, req protocol.PermissionRequest) (protocol.PermissionResponse, error)
 
+// Origin identifies a tool call and the agent that made it.
+type Origin struct {
+	ToolCallID string
+	// Agent is nil for the root agent.
+	Agent *protocol.AgentRef
+}
+
+type originKey struct{}
+
+// WithOrigin attaches the origin of a tool call to its context.
+func WithOrigin(ctx context.Context, origin Origin) context.Context {
+	return context.WithValue(ctx, originKey{}, origin)
+}
+
+// RequestOrigin returns the origin of the request a Handler is resolving, or
+// of the tool call that is running with ctx.
+func RequestOrigin(ctx context.Context) Origin {
+	origin, _ := ctx.Value(originKey{}).(Origin)
+	return origin
+}
+
 type decisionResult struct {
 	decision Decision
 	err      error
@@ -103,7 +124,8 @@ func (b *Broker) Ask(ctx context.Context, req Request) (Decision, error) {
 	b.nextID++
 	public.ID = fmt.Sprintf("perm-%d", b.nextID)
 	pending := &pendingPermission{
-		id: public.ID, request: public, agent: req.Agent.Clone(), ctx: ctx,
+		id: public.ID, request: public, agent: req.Agent.Clone(),
+		ctx:    WithOrigin(ctx, Origin{ToolCallID: req.ToolCallID, Agent: req.Agent.Clone()}),
 		result: make(chan decisionResult, 1),
 	}
 	b.queue = append(b.queue, pending)

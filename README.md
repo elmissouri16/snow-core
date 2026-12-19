@@ -63,6 +63,7 @@ OpenAI-compatible endpoints.
 | Investigate before making changes | [Plan Mode](docs/plan-mode.md) |
 | Work toward a longer objective | [Thread Goals](docs/goals.md) |
 | Add reusable instructions or tools | [Agent Skills](docs/skills.md), [MCP](docs/mcp.md), [Plugins](docs/plugins.md), [JavaScript extensions](docs/plugin-extensions.md) |
+| Use Snow inside a code editor | [Code editors](docs/editors.md) |
 | Change models, permissions, or themes | [Configuration](docs/configuration.md) |
 
 Snow runs tools with your operating-system privileges and has no built-in

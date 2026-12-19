@@ -29,6 +29,11 @@ type Options struct {
 	// Guard reuses a host-owned pinned root set. When set it takes precedence
 	// over Roots/CWD and must outlive all registered tools.
 	Guard *PathGuard
+	// NoUserInput omits ask_user and request_user_input for hosts that cannot
+	// show structured questions.
+	NoUserInput bool
+	// Editor connects the file and shell tools to a code editor.
+	Editor Editor
 }
 
 // RegisterBuiltins registers the default file, search, shell, and deferred web tools into reg.
@@ -48,6 +53,7 @@ func RegisterBuiltins(reg tools.Registry, opts Options) error {
 	bash := NewBash()
 	bash.ProtectedPaths = slices.Clone(opts.ShellProtectedPaths)
 	bash.Sandbox = opts.Sandbox
+	read.Editor, write.Editor, edit.Editor, bash.Editor = opts.Editor, opts.Editor, opts.Editor, opts.Editor
 	grep := NewGrep(guard)
 	grep.Policy = opts.SearchPolicy
 	glob := NewGlob(guard)
@@ -74,7 +80,11 @@ func RegisterBuiltins(reg tools.Registry, opts Options) error {
 		bash.Timeout = opts.BashTimeout
 	}
 
-	for _, t := range []tools.Tool{read, write, edit, bash, grep, glob, askUser, requestUserInput, updatePlan, webfetch} {
+	builtins := []tools.Tool{read, write, edit, bash, grep, glob}
+	if !opts.NoUserInput {
+		builtins = append(builtins, askUser, requestUserInput)
+	}
+	for _, t := range append(builtins, updatePlan, webfetch) {
 		if err := reg.Register(t); err != nil {
 			return err
 		}

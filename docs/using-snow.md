@@ -304,6 +304,7 @@ reference](https://github.com/elmissouri16/snow-core/blob/main/docs/user-input.m
 | Print | `snow -p "prompt"` | Human-readable one-shot output |
 | JSON | `snow --mode json -p "prompt"` | One normalized event per JSONL line |
 | RPC | `snow --mode rpc` | Long-lived control from another process |
+| Code editor | `snow acp` | Agent inside an ACP editor; see [Code editors](editors.md) |
 | Web manager | `snow --mode web` | Authenticated manager shell; startup itself runs no agent |
 
 Supplying `-p` selects print behavior unless `--mode json` or `--mode rpc` is

@@ -93,6 +93,7 @@ func run() error {
 	root.PersistentFlags().Int("subagent-max-depth", 0, "maximum subagent nesting depth")
 
 	root.AddCommand(versionCmd())
+	root.AddCommand(acpCmd())
 	root.AddCommand(resumeCmd())
 	root.AddCommand(forkCmd())
 	root.AddCommand(forkWorktreeCmd())
@@ -225,88 +226,90 @@ func loginCmd() *cobra.Command {
 		Use:   "login <provider>",
 		Short: "Sign in to a provider",
 		Args:  cobra.ExactArgs(1),
-		RunE: func(cmd *cobra.Command, args []string) error {
-			provider := args[0]
-			authPath, _ := cmd.Flags().GetString("auth")
-			if authPath == "" {
-				_, authPath, _ = config.DefaultPaths()
-			}
-			store, err := auth.NewFileStore(authPath)
-			if err != nil {
-				return err
-			}
-			cfg, configPath, err := loadCLIAuthConfig(cmd)
-			if err != nil {
-				return err
-			}
-			profileName, _ := cmd.Flags().GetString("name")
-			profileName = strings.TrimSpace(profileName)
-			if profileName != "" {
-				if provider != openaicompat.ProviderID {
-					return errors.New("login: --name is only valid with openai-compatible")
-				}
-				if err := config.ValidateProviderProfileID(profileName); err != nil {
-					return err
-				}
-				baseURL, _ := cmd.Flags().GetString("base-url")
-				baseURL = strings.TrimSpace(baseURL)
-				cfg, err = config.Update(configPath, func(latest *config.Config) error {
-					if latest.Providers == nil {
-						latest.Providers = map[string]config.ProviderConfig{}
-					}
-					profileConfig := latest.Providers[profileName]
-					if baseURL != "" {
-						profileConfig.BaseURL = baseURL
-					}
-					if profileConfig.BaseURL == "" {
-						return errors.New("login: named OpenAI-compatible profile requires --base-url on first login")
-					}
-					profileConfig.Type = config.ProviderTypeOpenAICompatible
-					latest.Providers[profileName] = profileConfig
-					return nil
-				})
-				if err != nil {
-					return fmt.Errorf("login: save named profile: %w", err)
-				}
-				provider = profileName
-			}
-			service, _, err := newCLIAuthService(store, cfg.Providers)
-			if err != nil {
-				return err
-			}
-			device, _ := cmd.Flags().GetBool("device-code")
-			noOpen, _ := cmd.Flags().GetBool("no-open")
-			method := "api_key"
-			if provider == chatgpt.ProviderID {
-				method = string(chatgpt.LoginBrowser)
-				if device {
-					method = string(chatgpt.LoginDevice)
-				}
-			}
-			loginCtx, cancel := signal.NotifyContext(cmd.Context(), os.Interrupt, syscall.SIGTERM)
-			defer cancel()
-			status, err := service.Login(loginCtx, provider, auth.LoginRequest{Method: method}, cliAuthInteraction{openBrowser: !noOpen})
-			if err != nil {
-				return err
-			}
-			if provider == chatgpt.ProviderID {
-				fmt.Println(provider + ": " + status.Summary)
-				catalog := chatgpt.New(chatgpt.Config{Store: store, CacheRoot: filepath.Join(config.GlobalDir(), "cache", "chatgpt-models")})
-				if models, catalogErr := catalog.RefreshModels(loginCtx); catalogErr == nil {
-					fmt.Printf("loaded %d ChatGPT models\n", len(models))
-				} else {
-					fmt.Fprintln(os.Stderr, "chatgpt: signed in; model catalog is using an offline fallback")
-				}
-				return nil
-			}
-			fmt.Printf("stored %s API key in %s (0600)\n", provider, authPath)
-			return nil
-		},
+		RunE:  func(cmd *cobra.Command, args []string) error { return runLogin(cmd, args[0]) },
 	}
 	cmd.Flags().String("name", "", "save an OpenAI-compatible endpoint as this provider profile")
 	cmd.Flags().Bool("device-code", false, "use ChatGPT device-code login")
 	cmd.Flags().Bool("no-open", false, "do not launch a browser automatically")
 	return cmd
+}
+
+// runLogin signs in to one provider on the terminal.
+func runLogin(cmd *cobra.Command, provider string) error {
+	authPath, _ := cmd.Flags().GetString("auth")
+	if authPath == "" {
+		_, authPath, _ = config.DefaultPaths()
+	}
+	store, err := auth.NewFileStore(authPath)
+	if err != nil {
+		return err
+	}
+	cfg, configPath, err := loadCLIAuthConfig(cmd)
+	if err != nil {
+		return err
+	}
+	profileName, _ := cmd.Flags().GetString("name")
+	profileName = strings.TrimSpace(profileName)
+	if profileName != "" {
+		if provider != openaicompat.ProviderID {
+			return errors.New("login: --name is only valid with openai-compatible")
+		}
+		if err := config.ValidateProviderProfileID(profileName); err != nil {
+			return err
+		}
+		baseURL, _ := cmd.Flags().GetString("base-url")
+		baseURL = strings.TrimSpace(baseURL)
+		cfg, err = config.Update(configPath, func(latest *config.Config) error {
+			if latest.Providers == nil {
+				latest.Providers = map[string]config.ProviderConfig{}
+			}
+			profileConfig := latest.Providers[profileName]
+			if baseURL != "" {
+				profileConfig.BaseURL = baseURL
+			}
+			if profileConfig.BaseURL == "" {
+				return errors.New("login: named OpenAI-compatible profile requires --base-url on first login")
+			}
+			profileConfig.Type = config.ProviderTypeOpenAICompatible
+			latest.Providers[profileName] = profileConfig
+			return nil
+		})
+		if err != nil {
+			return fmt.Errorf("login: save named profile: %w", err)
+		}
+		provider = profileName
+	}
+	service, _, err := newCLIAuthService(store, cfg.Providers)
+	if err != nil {
+		return err
+	}
+	device, _ := cmd.Flags().GetBool("device-code")
+	noOpen, _ := cmd.Flags().GetBool("no-open")
+	method := "api_key"
+	if provider == chatgpt.ProviderID {
+		method = string(chatgpt.LoginBrowser)
+		if device {
+			method = string(chatgpt.LoginDevice)
+		}
+	}
+	loginCtx, cancel := signal.NotifyContext(cmd.Context(), os.Interrupt, syscall.SIGTERM)
+	defer cancel()
+	status, err := service.Login(loginCtx, provider, auth.LoginRequest{Method: method}, cliAuthInteraction{openBrowser: !noOpen})
+	if err != nil {
+		return err
+	}
+	if provider == chatgpt.ProviderID {
+		fmt.Println(provider + ": " + status.Summary)
+		catalog := chatgpt.New(chatgpt.Config{Store: store, CacheRoot: filepath.Join(config.GlobalDir(), "cache", "chatgpt-models")})
+		if models, catalogErr := catalog.RefreshModels(loginCtx); catalogErr == nil {
+			fmt.Printf("loaded %d ChatGPT models\n", len(models))
+		} else {
+			fmt.Fprintln(os.Stderr, "chatgpt: signed in; model catalog is using an offline fallback")
+		}
+		return nil
+	}
+	fmt.Printf("stored %s API key in %s (0600)\n", provider, authPath)
+	return nil
 }
 
 func promptLine(prompt string) (string, error) {

@@ -17,8 +17,6 @@ import (
 	"strings"
 	"sync"
 	"time"
-
-	publicmcp "github.com/elmissouri16/snow-core/pkg/mcp"
 )
 
 const (
@@ -492,7 +490,7 @@ func cacheIdentity(decl Declaration, roots []string) (string, string, string) {
 	projectHash := hashStrings("snow-mcp-project-v1", decl.ProjectIdentity)
 	spec := decl.Spec
 	endpoint := spec.Command
-	if spec.EffectiveTransport() == publicmcp.TransportStreamableHTTP {
+	if spec.Remote() {
 		if parsed, err := url.Parse(spec.URL); err == nil {
 			parsed.User, parsed.RawQuery, parsed.Fragment = nil, "", ""
 			endpoint = parsed.String()

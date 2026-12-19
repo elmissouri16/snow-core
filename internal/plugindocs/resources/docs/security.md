@@ -802,6 +802,32 @@ snow --permission allow --no-session -p "run the approved verification"
 Use this only in an externally isolated environment with short-lived
 credentials, a restricted working directory, and explicit network controls.
 
+### Code editor over ACP
+
+`snow acp` runs with your privileges, like the terminal. The editor is the
+trusted permission broker: whoever controls it can approve tools, choose the
+project folder, and name MCP servers, whose commands then run as you. Snow
+limits what else it can do:
+
+- the permission default stays `ask`, and no protocol message can raise it;
+- a missing, cancelled, or unknown answer denies the request;
+- the editor cannot trust a project or change saved settings;
+- MCP servers from the editor are used for one conversation and not saved;
+- an editor can sign out a provider but never receives credentials;
+- with the sandbox on, file writes and commands are never handed to the editor,
+  which runs outside it, and extra folders stay read-only for commands;
+- credentials, provider-private data, and private tool output are not sent; and
+- message size, open conversations, replayed history, and stalled output are
+  limited.
+
+When the editor takes part in file tools, Snow still checks every path against
+the project folders before the call and reads the result back through them.
+The editor opens the file itself, though, so a write through it does not have
+Snow's atomic replacement and its protection against a path that is swapped
+during the call. Approvals apply in the same way.
+
+Only an editor that you start should run this command. It opens no network port.
+
 ### Headless SDK or RPC host
 
 Start with `deny`, use the smallest tool allowlist, set context deadlines, and

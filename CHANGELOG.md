@@ -7,6 +7,14 @@ also include the generated GitHub comparison for the tagged commit.
 
 ### Added
 
+- `snow acp` runs Snow inside code editors that support the Agent Client
+  Protocol, such as Zed and JetBrains IDEs. The editor shows live replies,
+  thinking, tool activity, diffs, the to-do list, approvals, question forms, and
+  subagents. Snow can use the editor's unsaved text, file saving, terminal, and
+  MCP servers. Saved conversations can be reopened, copied, renamed, and
+  deleted. See [Code editors](docs/editors.md).
+- MCP servers that offer only the older SSE transport work with
+  `"transport": "sse"`.
 - Optional `sandbox` setting for macOS. Shell commands can then write only to
   the project and temporary folders, cannot read known credentials, and have no
   internet access, so `ask` mode runs them without a prompt. A command that
