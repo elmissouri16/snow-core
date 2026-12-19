@@ -1,5 +1,14 @@
 # Known bugs
 
+## BUG-276: Git inspection fixtures race Git's background maintenance
+
+- **Status:** Resolved — verified by watching the lock file and repeating the fixtures on macOS and Linux.
+- **Severity:** Low
+- **Surface:** Web Git inspection tests (`internal/web/inspection_git_test.go`).
+- **Evidence:** CI run 50485466651 failed `TestInspectionGitStatusRenamesAndSymlinks` on Linux with `link diff err=<nil>`. `git commit` starts `git maintenance run --auto --detach`, which briefly creates `.git/objects/maintenance.lock`. Inspection refuses unknown files in that folder, so it reported the repository as unavailable. The lock appeared after 146 of 150 commits on Linux and 150 of 150 on macOS, and placing it by hand reproduces the failure every time.
+- **Resolution:** Fixture commits run with `maintenance.auto=false`. Inspection itself is unchanged: viewing changes at the moment Git is cleaning up can still report them as unavailable, and refreshing recovers.
+- **Verification:** The lock never appeared in 150 commits with the setting on either system; the inspection fixtures pass repeated runs on both.
+
 ## BUG-275: Cycles of different tool calls run without limit
 
 - **Status:** Resolved — verified with scripted loops before and after the fix.

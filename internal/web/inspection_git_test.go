@@ -20,7 +20,9 @@ func inspectionTestGit(t *testing.T, p Project, args ...string) string {
 	if _, err := os.Stat(executable); err != nil {
 		t.Skip("fixed trusted Git executable unavailable")
 	}
-	fixed := []string{"-c", "user.name=Inspection Test", "-c", "user.email=inspection@example.invalid", "-c", "core.hooksPath=/dev/null", "-c", "commit.gpgSign=false"}
+	// Commits otherwise start detached maintenance, whose lock file in
+	// .git/objects makes an inspection at that moment fail closed.
+	fixed := []string{"-c", "maintenance.auto=false", "-c", "user.name=Inspection Test", "-c", "user.email=inspection@example.invalid", "-c", "core.hooksPath=/dev/null", "-c", "commit.gpgSign=false"}
 	cmd := exec.CommandContext(t.Context(), executable, append(fixed, args...)...)
 	cmd.Dir = p.Path
 	cmd.Env = []string{"PATH=/usr/bin:/bin", "HOME=" + t.TempDir(), "GIT_CONFIG_NOSYSTEM=1", "GIT_CONFIG_GLOBAL=/dev/null", "GIT_CONFIG_SYSTEM=/dev/null", "LC_ALL=C"}
