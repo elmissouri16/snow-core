@@ -51,6 +51,10 @@ Inside the TUI, use `/sessions` or `/resume` to switch conversations. In a
 headless mode, `snow resume` without a path selects the newest indexed session
 because Snow cannot display a picker.
 
+The newest conversation comes first. Each row shows when it was last active,
+such as `6h ago`, or a date after a week. The selected row also shows the exact
+date and time.
+
 On macOS and Linux, repeated listings within the same Snow process reuse
 unchanged database inspections. Each listing still discovers current files and
 checks the database, WAL, and rollback-journal metadata, so external additions,

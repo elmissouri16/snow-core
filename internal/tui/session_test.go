@@ -470,9 +470,35 @@ func TestSessionsPickerListsCurrentDirectoryAndNavigates(t *testing.T) {
 }
 
 func TestSessionPickerMarksCappedMessageCount(t *testing.T) {
-	got := formatSessionPickerInfo(session.SessionInfo{ID: "session-123456", Messages: 10001, MessagesCapped: true}, "")
+	got := formatSessionPickerInfo(session.SessionInfo{ID: "session-123456", Messages: 10001, MessagesCapped: true}, "", time.Now())
 	if !strings.Contains(got, "10001+ messages") {
 		t.Fatalf("picker info=%q", got)
+	}
+}
+
+func TestSessionPickerShowsWhenSessionsWereLastActive(t *testing.T) {
+	now := time.Date(2026, 12, 19, 15, 0, 0, 0, time.UTC)
+	for age, want := range map[time.Duration]string{
+		-time.Minute:         "just now", // another machine's clock can be ahead
+		59 * time.Second:     "just now",
+		59 * time.Minute:     "59m ago",
+		6 * time.Hour:        "6h ago",
+		24 * time.Hour:       "1d ago",
+		7 * 24 * time.Hour:   "Dec 12",
+		400 * 24 * time.Hour: "Nov 14, 2025",
+	} {
+		if got := formatSessionAge(now.Add(-age).UnixMilli(), now); got != want {
+			t.Errorf("%v old = %q, want %q", age, got, want)
+		}
+	}
+	m := newModel(context.Background(), app.Options{})
+	buildAppForTest(t, m)
+	m.width, m.height, m.now = 100, 30, func() time.Time { return now }
+	m.sessions = []session.SessionInfo{{ID: "session-1234567890", Name: "Fix login", Messages: 3, UpdatedAt: now.Add(-6 * time.Hour).UnixMilli()}}
+	m.pickSession = true
+	view := stripANSI(m.renderSessionPicker())
+	if !strings.Contains(view, "Fix login  ·  6h ago  ·  session-1234") || !strings.Contains(view, "Last active Sat, Dec 19, 2026 at 09:00") {
+		t.Fatalf("session picker = %q", view)
 	}
 }
 

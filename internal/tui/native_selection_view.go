@@ -4,6 +4,7 @@ import (
 	"fmt"
 	"strconv"
 	"strings"
+	"time"
 )
 
 func (m *Model) infoCard() selectionCard {
@@ -51,7 +52,13 @@ func (m *Model) sessionCard() selectionCard {
 	}
 	active := currentSessionID(m.app)
 	card.itemCount = len(m.sessions)
-	card.itemAt = func(i int) string { return formatSessionPickerInfo(m.sessions[i], active) }
+	now := m.currentTime()
+	card.itemAt = func(i int) string { return formatSessionPickerInfo(m.sessions[i], active, now) }
+	if len(m.sessions) > 0 {
+		if updated := m.sessions[clampPickerIndex(m.sessionIndex, len(m.sessions))].UpdatedAt; updated > 0 {
+			card.detail = "Last active " + time.UnixMilli(updated).In(now.Location()).Format("Mon, Jan 2, 2006 at 15:04")
+		}
+	}
 	if m.sessionRenaming {
 		card.input = "Rename session: " + m.sessionRenameInput + "_"
 		card.footer = "Enter save · Esc cancel"

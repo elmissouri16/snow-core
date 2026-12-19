@@ -392,8 +392,34 @@ func (m *Model) inspectAgent(target string) tea.Cmd {
 	return nil
 }
 
-func formatSessionPickerInfo(info session.SessionInfo, activeID string) string {
+// formatSessionAge tells how long ago a session was last active. Older sessions
+// show a date, which is easier to place than a large number of days.
+func formatSessionAge(updatedAt int64, now time.Time) string {
+	if updatedAt <= 0 {
+		return ""
+	}
+	updated := time.UnixMilli(updatedAt).In(now.Location())
+	switch age := now.Sub(updated); {
+	case age < time.Minute:
+		return "just now"
+	case age < time.Hour:
+		return fmt.Sprintf("%dm ago", int(age/time.Minute))
+	case age < 24*time.Hour:
+		return fmt.Sprintf("%dh ago", int(age/time.Hour))
+	case age < 7*24*time.Hour:
+		return fmt.Sprintf("%dd ago", int(age/(24*time.Hour)))
+	case updated.Year() == now.Year():
+		return updated.Format("Jan 2")
+	default:
+		return updated.Format("Jan 2, 2006")
+	}
+}
+
+func formatSessionPickerInfo(info session.SessionInfo, activeID string, now time.Time) string {
 	label := shortSessionID(info.ID)
+	if age := formatSessionAge(info.UpdatedAt, now); age != "" {
+		label = age + "  ·  " + label
+	}
 	if info.Name != "" {
 		label = info.Name + "  ·  " + label
 	}

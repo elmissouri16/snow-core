@@ -5,6 +5,11 @@ also include the generated GitHub comparison for the tagged commit.
 
 ## [Unreleased]
 
+### Added
+
+- The `/resume` and `/sessions` panel shows when each conversation was last
+  active, such as `6h ago`, and the exact date and time of the selected one.
+
 ## [0.1.0-alpha.11] - 2026-12-19
 
 This alpha makes Snow feel faster and runs it in more places. Answers are
