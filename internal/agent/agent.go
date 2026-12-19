@@ -164,6 +164,7 @@ type repeatedToolCallState struct {
 }
 
 type toolDisplayState struct {
+	arguments    string
 	startMessage string
 	progress     []string
 	progressSize int

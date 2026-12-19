@@ -134,6 +134,9 @@ type AgentEvent struct {
 	ToolCallID string `json:"tool_call_id,omitempty"`
 	ToolName   string `json:"tool_name,omitempty"`
 	Message    string `json:"message,omitempty"` // error / progress text / tool path
+	// ToolArguments holds a call's arguments on tool_start and tool_end, for
+	// observers in this process only. It is never serialized.
+	ToolArguments string `json:"-"`
 	// ToolOutput is a bounded preview of a completed tool result for UIs and
 	// SDK consumers. The complete result remains in the session message.
 	PluginSessionChanged *PluginSessionChanged `json:"plugin_session_changed,omitempty"`

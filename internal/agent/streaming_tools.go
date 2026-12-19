@@ -451,6 +451,12 @@ func (a *Agent) executeToolCalls(ctx context.Context) (toolBatchResult, error) {
 	parent := a.opts.Session.BranchTip()
 	result := toolBatchResult{}
 
+	// Calls that are skipped or refused report their arguments too.
+	a.mu.Lock()
+	for _, cb := range pending {
+		a.toolDisplays[cb.ToolCallID] = toolDisplayState{arguments: string(cb.Arguments)}
+	}
+	a.mu.Unlock()
 	for i, id := range order {
 		cb, ok := pending[id]
 		if !ok {
@@ -715,6 +721,7 @@ func (a *Agent) appendToolResult(parent string, msg protocol.Message, details ..
 		Type:           protocol.EvToolEnd,
 		ToolCallID:     msg.ToolCallID,
 		ToolName:       msg.ToolName,
+		ToolArguments:  display.arguments,
 		IsError:        msg.IsError,
 		ToolOutput:     preview,
 		ToolResult:     msg.PublicToolResult,
@@ -820,13 +827,14 @@ func (a *Agent) executeOne(ctx context.Context, cb protocol.ContentBlock, parent
 	startMessage := toolStartMessage(cb.Name, rawArgs)
 	a.mu.Lock()
 	a.toolStarts[cb.ToolCallID] = time.Now()
-	a.toolDisplays[cb.ToolCallID] = toolDisplayState{startMessage: startMessage}
+	a.toolDisplays[cb.ToolCallID] = toolDisplayState{startMessage: startMessage, arguments: string(rawArgs)}
 	a.mu.Unlock()
 	a.publish(protocol.AgentEvent{
-		Type:       protocol.EvToolStart,
-		ToolCallID: cb.ToolCallID,
-		ToolName:   cb.Name,
-		Message:    startMessage,
+		Type:          protocol.EvToolStart,
+		ToolCallID:    cb.ToolCallID,
+		ToolName:      cb.Name,
+		Message:       startMessage,
+		ToolArguments: string(rawArgs),
 	})
 
 	// Run the tool with panic recovery and bridge progress into the agent
