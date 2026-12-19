@@ -11,6 +11,8 @@ import (
 	"path/filepath"
 	"slices"
 	"strings"
+	"sync"
+	"sync/atomic"
 )
 
 // DeleteWithIDs binds confirmation to expectedID, exclusively leases the root
@@ -464,6 +466,8 @@ func (f *FileIndex) listRecentForQuery(cwd string, limit int, excludedPath strin
 	return out, nil
 }
 
+const maxListWorkers = 8
+
 // List implements Index. Returns sessions sorted by most recently updated.
 // It searches the collision-resistant directory and the legacy flattened
 // directory, filtering the latter by its stored CWD so colliding projects can
@@ -472,7 +476,11 @@ func (f *FileIndex) List(cwd string) ([]SessionInfo, error) {
 	dirNames := []string{EncodeCWD(cwd), legacyEncodeCWD(cwd)}
 	seenDirs := make(map[string]bool, len(dirNames))
 	seenPaths := make(map[string]bool)
-	var out []SessionInfo
+	type database struct {
+		path      string
+		updatedAt int64
+	}
+	var databases []database
 	for _, dirName := range dirNames {
 		dir := filepath.Join(f.Root, dirName)
 		if seenDirs[dir] {
@@ -495,18 +503,35 @@ func (f *FileIndex) List(cwd string) ([]SessionInfo, error) {
 			if !strings.HasSuffix(path, ".db") || seenPaths[path] || !info.Mode().IsRegular() || !singleLink(info) {
 				return nil
 			}
-			// Listing is read-only discovery. Reuse unchanged successful inspections;
-			// misses use a query-only connection without schema migration.
-			sessionInfo, include, inspectErr := inspectInventorySession(path, cwd, info.ModTime().UnixMilli())
-			if inspectErr != nil || !include {
-				return nil // skip corrupt, partial, foreign, and root-only files
-			}
-			out = append(out, sessionInfo)
+			databases = append(databases, database{path: path, updatedAt: info.ModTime().UnixMilli()})
 			seenPaths[path] = true
 			return nil
 		})
 		if err != nil && !os.IsNotExist(err) {
 			return nil, err
+		}
+	}
+	// Listing is read-only discovery. Reuse unchanged successful inspections;
+	// misses use a query-only connection without schema migration. Most of the
+	// time goes to waiting for storage, so inspect several databases at once.
+	found := make([]*SessionInfo, len(databases))
+	var next atomic.Int64
+	var workers sync.WaitGroup
+	for range min(maxListWorkers, len(databases)) {
+		workers.Go(func() {
+			for i := int(next.Add(1)) - 1; i < len(databases); i = int(next.Add(1)) - 1 {
+				info, include, err := inspectInventorySession(databases[i].path, cwd, databases[i].updatedAt)
+				if err == nil && include { // skip corrupt, partial, foreign, and root-only files
+					found[i] = &info
+				}
+			}
+		})
+	}
+	workers.Wait()
+	var out []SessionInfo
+	for _, info := range found {
+		if info != nil {
+			out = append(out, *info)
 		}
 	}
 	slices.SortFunc(out, func(a, b SessionInfo) int { return cmp.Compare(b.UpdatedAt, a.UpdatedAt) })

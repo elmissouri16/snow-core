@@ -130,16 +130,37 @@ func inspectSQLiteSession(path, cwd string, updatedAt int64) (SessionInfo, bool,
 			return SessionInfo{}, false, err
 		}
 	}
-	var messages, traversalDepth int
-	if err := db.QueryRow(`WITH RECURSIVE branch(id, parent_id, entry_type, depth) AS (
+	messages, capped, err := countBranchMessages(db, activeTip)
+	if err != nil {
+		return SessionInfo{}, false, err
+	}
+	return SessionInfo{Path: path, ID: header.ID, CWD: header.CWD, Name: header.Name, CreatedAt: header.CreatedAt, UpdatedAt: latestUpdatedAt, Messages: messages, MessagesCapped: capped, searchFingerprint: fingerprint.String()}, true, nil
+}
+
+// countBranchMessages counts the messages from tip back to the root, up to
+// maxSessionQueryDepth entries. Walking them reads the pages that hold the
+// messages themselves, so a history that never branched is counted from its
+// indexes: no two entries share a parent, and nothing follows tip.
+func countBranchMessages(db *sql.DB, tip string) (messages int, capped bool, err error) {
+	var entries, parents int
+	var tipIsLast bool
+	if err := db.QueryRow(`SELECT count(*), count(DISTINCT parent_id),
+		EXISTS(SELECT 1 FROM entries WHERE id = ?) AND NOT EXISTS(SELECT 1 FROM entries WHERE parent_id = ?),
+		(SELECT count(*) FROM entries WHERE entry_type = ?)
+		FROM entries`, tip, tip, EntryMessage).Scan(&entries, &parents, &tipIsLast, &messages); err != nil {
+		return 0, false, err
+	}
+	if tipIsLast && parents == entries && entries <= maxSessionQueryDepth {
+		return messages, false, nil
+	}
+	var depth int
+	err = db.QueryRow(`WITH RECURSIVE branch(id, parent_id, entry_type, depth) AS (
 		SELECT id, parent_id, entry_type, 0 FROM entries WHERE id = ?
 		UNION ALL
 		SELECT e.id, e.parent_id, e.entry_type, b.depth+1 FROM entries e JOIN branch b ON e.id = b.parent_id
 		WHERE b.depth <= ?
-	) SELECT count(*) FILTER (WHERE entry_type = ? AND depth <= ?), COALESCE(max(depth),0) FROM branch`, activeTip, maxSessionQueryDepth, EntryMessage, maxSessionQueryDepth).Scan(&messages, &traversalDepth); err != nil {
-		return SessionInfo{}, false, err
-	}
-	return SessionInfo{Path: path, ID: header.ID, CWD: header.CWD, Name: header.Name, CreatedAt: header.CreatedAt, UpdatedAt: latestUpdatedAt, Messages: messages, MessagesCapped: traversalDepth > maxSessionQueryDepth, searchFingerprint: fingerprint.String()}, true, nil
+	) SELECT count(*) FILTER (WHERE entry_type = ? AND depth <= ?), COALESCE(max(depth),0) FROM branch`, tip, maxSessionQueryDepth, EntryMessage, maxSessionQueryDepth).Scan(&messages, &depth)
+	return messages, depth > maxSessionQueryDepth, err
 }
 
 func subagentChildSessionPaths(path string) (map[string]bool, error) {

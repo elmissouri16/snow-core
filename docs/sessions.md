@@ -60,7 +60,8 @@ unchanged database inspections. Each listing still discovers current files and
 checks the database, WAL, and rollback-journal metadata, so external additions,
 removals, replacements, and writes invalidate the affected results. This bounded
 cache is not a persistent index: the first listing in a new process still
-inspects every eligible database, and deep histories can make that scan costly.
+inspects every eligible database, up to eight at once. Counting messages is
+quick unless a conversation has branches or more than 10,000 entries.
 Discovery does not migrate databases; actual opens and deletions retain their
 own file-identity checks.
 

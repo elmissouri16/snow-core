@@ -10,6 +10,11 @@ also include the generated GitHub comparison for the tagged commit.
 - The `/resume` and `/sessions` panel shows when each conversation was last
   active, such as `6h ago`, and the exact date and time of the selected one.
 
+### Changed
+
+- The first `/resume` or `/sessions` in a project opens about 6 times faster. In
+  a project with 115 saved conversations it went from 3.0 to 0.46 seconds.
+
 ## [0.1.0-alpha.11] - 2026-12-19
 
 This alpha makes Snow feel faster and runs it in more places. Answers are
