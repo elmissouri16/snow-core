@@ -115,6 +115,26 @@ func (r *hydrationProjectionReader) integer() (int, error) {
 	return int(value), nil
 }
 
+// hydrationProjectionUsage returns the usage JSON of a projection, which is
+// empty for entries without usage, and skips decoding everything else.
+func hydrationProjectionUsage(data []byte) ([]byte, error) {
+	reader := hydrationProjectionReader{data: data}
+	for range 2 { // entry type, role
+		if _, err := reader.bytes(); err != nil {
+			return nil, err
+		}
+	}
+	for range 4 { // flags, body rows, context and checkpoint characters
+		if _, err := reader.integer(); err != nil {
+			return nil, err
+		}
+	}
+	if _, err := reader.bytes(); err != nil { // compacted through
+		return nil, err
+	}
+	return reader.bytes()
+}
+
 func unmarshalHydrationProjection(data []byte) (entryHydrationRecord, error) {
 	reader := hydrationProjectionReader{data: data}
 	typeBytes, err := reader.bytes()

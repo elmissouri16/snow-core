@@ -33,6 +33,7 @@ type SQLiteStore struct {
 	// defensive message clones for callers.
 	contextCacheKey     contextCacheKey
 	contextCacheEntries []Entry
+	runStatsCache       agentRunStatsCache
 }
 
 type goalCostQuerier interface {

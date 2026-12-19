@@ -521,6 +521,9 @@ func createSQLiteSchema(db *sql.DB) error {
 		);
 		CREATE INDEX IF NOT EXISTS entries_parent_idx ON entries(parent_id);
 		CREATE INDEX IF NOT EXISTS entries_type_idx ON entries(entry_type);
+		CREATE INDEX IF NOT EXISTS entries_chain_idx ON entries(id, parent_id, entry_type, meta_key);
+		CREATE INDEX IF NOT EXISTS entries_run_marker_idx ON entries(id, meta_key, meta_value)
+			WHERE meta_key IN ('agent_turn_v1', 'agent_step_v1');
 		CREATE TABLE IF NOT EXISTS entry_hydration_projection (
 			entry_id TEXT PRIMARY KEY,
 			projection_version INTEGER NOT NULL,

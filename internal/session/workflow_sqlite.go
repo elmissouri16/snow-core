@@ -124,7 +124,7 @@ func (s *SQLiteStore) ApplyWorkflowState(ctx context.Context, pluginID, expected
 		return WorkflowState{}, err
 	}
 	s.tip = entry.ID
-	s.advanceContextCacheLocked(expectedTipID, []Entry{entry})
+	s.advanceCachesLocked(expectedTipID, []Entry{entry})
 	state.TipID = entry.ID
 	return state, nil
 }

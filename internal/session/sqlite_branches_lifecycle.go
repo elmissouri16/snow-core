@@ -1,6 +1,7 @@
 package session
 
 import (
+	"database/sql"
 	"encoding/json"
 	jsonv2 "encoding/json/v2"
 	"errors"
@@ -156,57 +157,55 @@ func (s *SQLiteStore) Close() error {
 	return errors.Join(errs...)
 }
 
-// Meta columns follow the message blob, so they are read only for meta entries.
-const agentRunStatsSQL = `WITH RECURSIVE branch(seq, id, parent_id, entry_type, meta_key, meta_value) AS (
-	SELECT seq, id, parent_id, entry_type,
-		CASE WHEN entry_type='meta' THEN meta_key END,
-		CASE WHEN entry_type='meta' THEN meta_value END
-	FROM entries WHERE id=?
-	UNION ALL
-	SELECT e.seq, e.id, e.parent_id, e.entry_type,
-		CASE WHEN e.entry_type='meta' THEN e.meta_key END,
-		CASE WHEN e.entry_type='meta' THEN e.meta_value END
-	FROM entries e JOIN branch b ON e.id=b.parent_id
+// Roles are looked up only for messages that predate the first marker.
+const agentRunStatsSQL = branchWalkSQL + `, marked AS MATERIALIZED (
+	SELECT seq, id, entry_type, ` + branchMarkerSQL + ` AS marker FROM branch b
 ), cutoffs AS (
-	SELECT
-		min(CASE WHEN entry_type='meta' AND meta_key='agent_turn_v1'
-			AND meta_value IN ('user', 'goal', 'subagent') THEN seq END) AS first_turn_marker,
-		min(CASE WHEN entry_type='meta' AND meta_key='agent_step_v1'
-			AND meta_value='provider' THEN seq END) AS first_step_marker
-	FROM branch
+	SELECT min(CASE WHEN marker = 1 THEN seq END) AS first_turn_marker,
+		min(CASE WHEN marker = 2 THEN seq END) AS first_step_marker
+	FROM marked
 ) SELECT
-	coalesce(sum(CASE WHEN b.entry_type='meta' AND b.meta_key='agent_turn_v1'
-		AND b.meta_value IN ('user', 'goal', 'subagent') THEN 1 ELSE 0 END), 0),
-	coalesce(sum(CASE WHEN b.entry_type='message' AND (first_turn_marker IS NULL OR b.seq < first_turn_marker)
-		AND h.role='user' THEN 1 ELSE 0 END), 0),
-	coalesce(sum(CASE WHEN b.entry_type='meta' AND b.meta_key='agent_step_v1'
-		AND b.meta_value='provider' THEN 1 ELSE 0 END), 0),
-	coalesce(sum(CASE WHEN b.entry_type='message' AND (first_step_marker IS NULL OR b.seq < first_step_marker)
-		AND h.role='assistant' THEN 1 ELSE 0 END), 0)
-FROM branch b CROSS JOIN cutoffs
-LEFT JOIN entry_hydration_projection h ON h.entry_id=b.id`
+	count(CASE WHEN marker = 1 THEN 1 END),
+	count(CASE WHEN entry_type = 'message' AND (first_turn_marker IS NULL OR seq < first_turn_marker)
+		AND (SELECT role FROM entry_hydration_projection WHERE entry_id = id) = 'user' THEN 1 END),
+	count(CASE WHEN marker = 2 THEN 1 END),
+	count(CASE WHEN entry_type = 'message' AND (first_step_marker IS NULL OR seq < first_step_marker)
+		AND (SELECT role FROM entry_hydration_projection WHERE entry_id = id) = 'assistant' THEN 1 END)
+FROM marked CROSS JOIN cutoffs`
 
 type agentRunStatsScanner interface {
 	Scan(dest ...any) error
 }
 
-func scanAgentRunStats(row agentRunStatsScanner) (AgentRunStats, error) {
+func scanAgentRunStats(row agentRunStatsScanner) (agentRunStatsCache, error) {
 	var explicitTurns, legacyUsers, explicitSteps, legacySteps uint64
 	if err := row.Scan(&explicitTurns, &legacyUsers, &explicitSteps, &legacySteps); err != nil {
-		return AgentRunStats{}, err
+		return agentRunStatsCache{}, err
 	}
-	return AgentRunStats{Turns: explicitTurns + legacyUsers, Steps: explicitSteps + legacySteps}, nil
+	return agentRunStatsCache{
+		stats:      AgentRunStats{Turns: explicitTurns + legacyUsers, Steps: explicitSteps + legacySteps},
+		turnMarked: explicitTurns > 0, stepMarked: explicitSteps > 0,
+	}, nil
 }
 
 // AgentRunStats returns whole-branch turn/step counts without decoding message
 // payloads in Go. Legacy prefixes are inferred from their durable JSON roles.
+// Every turn asks several times, so the counts are kept and appends extend them.
 func (s *SQLiteStore) AgentRunStats() (AgentRunStats, error) {
-	s.mu.RLock()
-	defer s.mu.RUnlock()
+	s.mu.Lock()
+	defer s.mu.Unlock()
 	if s.closed {
 		return AgentRunStats{}, errors.New("session: store closed")
 	}
-	return scanAgentRunStats(s.db.QueryRow(agentRunStatsSQL, s.tip))
+	if s.runStatsCache.tip == "" || s.runStatsCache.tip != s.tip {
+		counted, err := scanAgentRunStats(s.db.QueryRow(agentRunStatsSQL, s.tip))
+		if err != nil {
+			return AgentRunStats{}, err
+		}
+		counted.tip = s.tip
+		s.runStatsCache = counted
+	}
+	return s.runStatsCache.stats, nil
 }
 
 // CountAgentTurns retains the legacy count-only interface.
@@ -222,24 +221,38 @@ func (s *SQLiteStore) AggregateUsage() (protocol.Usage, error) {
 	if s.closed {
 		return protocol.Usage{}, errors.New("session: store closed")
 	}
-	rows, err := s.db.Query(`WITH RECURSIVE branch(id, parent_id, entry_type, message, meta_key, meta_value) AS (
- SELECT id, parent_id, entry_type, message, meta_key, meta_value FROM entries WHERE id=?
- UNION ALL
- SELECT e.id, e.parent_id, e.entry_type, e.message, e.meta_key, e.meta_value FROM entries e JOIN branch b ON e.id=b.parent_id
- ) SELECT CASE WHEN entry_type=? THEN meta_value ELSE json_extract(CAST(message AS TEXT), '$.usage') END FROM branch
- WHERE (entry_type=? AND json_type(CAST(message AS TEXT), '$.usage')='object') OR (entry_type=? AND meta_key=?)`, s.tip, EntryMeta, EntryMessage, EntryMeta, MetaProviderUsage)
+	// The small projection holds each message's usage. The message itself is read
+	// only when its projection is absent or older.
+	rows, err := s.db.Query(branchWalkSQL+` SELECT
+		CASE WHEN b.entry_type = ? AND h.projection_version = ? THEN h.projection END,
+		CASE WHEN b.entry_type = ? AND b.meta_key = ? THEN (SELECT meta_value FROM entries WHERE seq = b.seq)
+			WHEN b.entry_type = ? AND h.projection_version IS NOT ? THEN (
+				SELECT json_extract(CAST(message AS TEXT), '$.usage') FROM entries
+				WHERE seq = b.seq AND json_type(CAST(message AS TEXT), '$.usage') = 'object') END
+		FROM branch b LEFT JOIN entry_hydration_projection h ON b.entry_type = ? AND h.entry_id = b.id`,
+		s.tip, EntryMessage, entryHydrationProjectionVersion, EntryMeta, MetaProviderUsage,
+		EntryMessage, entryHydrationProjectionVersion, EntryMessage)
 	if err != nil {
 		return protocol.Usage{}, err
 	}
 	defer rows.Close()
 	var total protocol.Usage
 	for rows.Next() {
-		var raw string
-		if err := rows.Scan(&raw); err != nil {
+		var projection, raw sql.RawBytes
+		if err := rows.Scan(&projection, &raw); err != nil {
 			return protocol.Usage{}, err
 		}
+		if projection != nil {
+			raw, err = hydrationProjectionUsage(projection)
+			if err != nil {
+				return protocol.Usage{}, fmt.Errorf("session: stored usage: %w", err)
+			}
+		}
+		if len(raw) == 0 {
+			continue
+		}
 		var usage protocol.Usage
-		if err := json.Unmarshal([]byte(raw), &usage); err != nil {
+		if err := json.Unmarshal(raw, &usage); err != nil {
 			return protocol.Usage{}, err
 		}
 		total = total.Add(usage)

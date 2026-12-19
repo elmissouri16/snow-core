@@ -75,3 +75,39 @@ func agentRunStatsFromSummaries(entries []BranchEntrySummary) AgentRunStats {
 	}
 	return stats
 }
+
+// agentRunStatsCache holds the counts of the chain ending at tip. Entries are
+// append-only, so a tip always names the same chain and needs no invalidation.
+type agentRunStatsCache struct {
+	tip   string
+	stats AgentRunStats
+	// Messages count as turns and steps only until the first marker of that kind.
+	turnMarked, stepMarked bool
+}
+
+// advance extends the counts after entries were appended to expectedTip.
+func (c *agentRunStatsCache) advance(expectedTip string, entries []Entry) {
+	if c.tip == "" || c.tip != expectedTip {
+		return
+	}
+	for _, entry := range entries {
+		if entry.ParentID != c.tip {
+			*c = agentRunStatsCache{}
+			return
+		}
+		c.tip = entry.ID
+		switch {
+		case IsAgentTurnMarker(entry):
+			c.stats.Turns++
+			c.turnMarked = true
+		case IsAgentStepMarker(entry):
+			c.stats.Steps++
+			c.stepMarked = true
+		case entry.Type != EntryMessage || entry.Message == nil:
+		case entry.Message.Role == protocol.RoleUser && !c.turnMarked:
+			c.stats.Turns++
+		case entry.Message.Role == protocol.RoleAssistant && !c.stepMarked:
+			c.stats.Steps++
+		}
+	}
+}

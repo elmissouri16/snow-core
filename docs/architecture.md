@@ -969,6 +969,12 @@ messages:
 - Reopening renders and wraps history on up to eight cores. Branch queries read
   columns stored after a message blob only for rows that need them, and use the
   hydration projection to rule out messages before parsing them.
+- Opened stores follow a branch through `entries_chain_idx`, which covers the
+  walk, and read turn and step markers from `entries_run_marker_idx`. Following
+  the chain through `entries` itself reads a page of message text for nearly
+  every step. Opening an older session creates both indexes once; read-only
+  inspection cannot rely on them.
+- Turn and step counts are cached by branch tip and extended by each append.
 
 150 search calls over two trees and the three rendered transcripts were
 byte-identical before and after. Startup, key echo, and per-step overhead did

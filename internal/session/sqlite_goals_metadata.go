@@ -115,7 +115,7 @@ func (s *SQLiteStore) AppendWithInitialTitle(entry Entry, title string) error {
 		return fmt.Errorf("session: sqlite commit: %w", err)
 	}
 	s.tip = entry.ID
-	s.advanceContextCacheLocked(expectedTip, []Entry{entry})
+	s.advanceCachesLocked(expectedTip, []Entry{entry})
 	if titleCreated {
 		s.header.Name = title
 	} else if title != "" && s.header.Name == "" {
@@ -642,6 +642,13 @@ func (s *SQLiteStore) invalidateContextCacheLocked() {
 	s.contextCacheEntries = nil
 }
 
+// advanceCachesLocked extends what is cached for the active chain after a
+// successful append.
+func (s *SQLiteStore) advanceCachesLocked(expectedTip string, entries []Entry) {
+	s.runStatsCache.advance(expectedTip, entries)
+	s.advanceContextCacheLocked(expectedTip, entries)
+}
+
 // advanceContextCacheLocked extends a warm decoded chain after a successful
 // append. Compaction markers intentionally force one fresh boundary query;
 // ordinary message/meta appends stay on the allocation-only cache-hit path.
@@ -733,6 +740,6 @@ func (s *SQLiteStore) Append(entry Entry) error {
 		return fmt.Errorf("session: sqlite commit: %w", err)
 	}
 	s.tip = entry.ID
-	s.advanceContextCacheLocked(expectedTip, []Entry{entry})
+	s.advanceCachesLocked(expectedTip, []Entry{entry})
 	return nil
 }

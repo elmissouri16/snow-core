@@ -98,7 +98,7 @@ func (s *SQLiteStore) AppendBatch(batch []Entry) error {
 		return err
 	}
 	s.tip = parent
-	s.advanceContextCacheLocked(expectedTip, batch)
+	s.advanceCachesLocked(expectedTip, batch)
 	return nil
 }
 
@@ -171,15 +171,9 @@ func (s *SQLiteStore) Messages() ([]protocol.Message, error) {
 	if s.closed {
 		return nil, errors.New("session: store closed")
 	}
-	rows, err := s.db.Query(`
-		WITH RECURSIVE branch(seq, id, parent_id, entry_type, message) AS (
-			SELECT seq, id, parent_id, entry_type, message
-			FROM entries WHERE id = ?
-			UNION ALL
-			SELECT e.seq, e.id, e.parent_id, e.entry_type, e.message
-			FROM entries e JOIN branch b ON e.id = b.parent_id
-		)
-		SELECT id, parent_id, entry_type, message FROM branch ORDER BY seq`, s.tip)
+	rows, err := s.db.Query(branchWalkSQL+`
+		SELECT id, parent_id, entry_type, message FROM entries
+		WHERE seq IN (SELECT seq FROM branch) ORDER BY seq`, s.tip)
 	if err != nil {
 		return nil, fmt.Errorf("session: sqlite messages: %w", err)
 	}
@@ -342,44 +336,39 @@ func (s *SQLiteStore) BranchStateEntries(metaKeys, toolNames []string) ([]Entry,
 	if len(metaKeys) == 0 && len(toolNames) == 0 {
 		return nil, nil
 	}
-	conditions := make([]string, 0, 2)
-	args := make([]any, 0, 1+len(metaKeys)+2*len(toolNames)+4)
-	args = append(args, s.tip)
+	// Choose candidates from the index and the small projection, which holds the
+	// tool name, so that other messages are never read. An absent or older
+	// projection rules out nothing; exact then checks the message itself.
+	var candidates []string
+	exact := `b.entry_type = 'meta'`
+	args := []any{s.tip}
 	if len(metaKeys) > 0 {
-		conditions = append(conditions, `(entry_type = ? AND meta_key IN (`+sqlValuePlaceholders(len(metaKeys))+`))`)
-		args = append(args, EntryMeta)
+		candidates = append(candidates, `(b.entry_type = 'meta' AND b.meta_key IN (`+sqlValuePlaceholders(len(metaKeys))+`))`)
 		for _, key := range metaKeys {
 			args = append(args, key)
 		}
 	}
 	if len(toolNames) > 0 {
-		// The small projection holds the tool name, so it rules out most messages
-		// without reading them. CASE keeps SQLite from evaluating the exact check
-		// first; an absent or older projection falls through to it.
-		possible := strings.Repeat(` OR instr(h.projection, CAST(? AS BLOB)) > 0`, len(toolNames))
-		conditions = append(conditions, `(entry_type = ? AND CASE WHEN h.entry_id IS NULL OR h.projection_version <> ?`+possible+`
-			THEN message IS NOT NULL AND json_valid(message) AND json_extract(message, '$.role') = ? AND json_extract(message, '$.tool_name') IN (`+sqlValuePlaceholders(len(toolNames))+`)
-			ELSE 0 END)`)
-		args = append(args, EntryMessage, entryHydrationProjectionVersion)
+		candidates = append(candidates, `(b.entry_type = 'message' AND (h.projection_version IS NOT ?`+
+			strings.Repeat(` OR instr(h.projection, CAST(? AS BLOB)) > 0`, len(toolNames))+`))`)
+		args = append(args, entryHydrationProjectionVersion)
 		for _, name := range toolNames {
 			args = append(args, name)
 		}
+		exact += ` OR (e.message IS NOT NULL AND json_valid(e.message) AND json_extract(e.message, '$.role') = ?
+			AND json_extract(e.message, '$.tool_name') IN (` + sqlValuePlaceholders(len(toolNames)) + `))`
 		args = append(args, protocol.RoleTool)
 		for _, name := range toolNames {
 			args = append(args, name)
 		}
 	}
-	// Walk identities only. Carrying messages through the recursion would copy
-	// the complete history to select a few rows.
-	query := `WITH RECURSIVE branch(id, parent_id) AS (
-		SELECT id, parent_id FROM entries WHERE id = ?
-		UNION ALL
-		SELECT e.id, e.parent_id FROM entries e JOIN branch b ON e.id = b.parent_id
-	)
-	SELECT e.id, e.parent_id, entry_type, message, summary, compacted_through, meta_key, meta_value
-	FROM branch CROSS JOIN entries e ON e.id = branch.id
-	LEFT JOIN entry_hydration_projection h ON h.entry_id = e.id
-	WHERE ` + strings.Join(conditions, ` OR `) + ` ORDER BY e.seq`
+	query := branchWalkSQL + `
+	SELECT e.id, e.parent_id, e.entry_type, e.message, e.summary, e.compacted_through, e.meta_key, e.meta_value
+	FROM branch b
+	LEFT JOIN entry_hydration_projection h ON b.entry_type = 'message' AND h.entry_id = b.id
+	CROSS JOIN entries e ON e.seq = b.seq
+	WHERE (` + strings.Join(candidates, ` OR `) + `) AND (` + exact + `)
+	ORDER BY b.seq`
 	rows, err := s.db.Query(query, args...)
 	if err != nil {
 		return nil, fmt.Errorf("session: sqlite branch state: %w", err)
@@ -430,69 +419,18 @@ func (s *SQLiteStore) Branches() ([]protocol.SessionBranch, error) {
 	if err := rows.Close(); err != nil {
 		return nil, fmt.Errorf("session: sqlite branch close: %w", err)
 	}
-	stats, err := branchStatsAllFrom(tx)
-	if err != nil {
-		return nil, err
-	}
 	for i := range out {
-		out[i].Messages = stats[out[i].ID].messages
-		out[i].Preview = stats[out[i].ID].preview
+		if err := tx.QueryRow(branchWalkSQL+` SELECT count(*) FROM branch WHERE entry_type = ?`, out[i].TipID, EntryMessage).Scan(&out[i].Messages); err != nil {
+			return nil, fmt.Errorf("session: sqlite branch messages: %w", err)
+		}
+		if out[i].Preview, err = branchPreview(tx, out[i].TipID); err != nil {
+			return nil, err
+		}
 	}
 	if err := tx.Commit(); err != nil {
 		return nil, fmt.Errorf("session: sqlite branches snapshot commit: %w", err)
 	}
 	return out, nil
-}
-
-type branchStatsValue struct {
-	messages int
-	preview  string
-}
-
-func branchStatsAllFrom(q sqliteQueryer) (map[string]branchStatsValue, error) {
-	rows, err := q.Query(`WITH RECURSIVE branch(branch_id, seq, id, parent_id, entry_type, message) AS (
-		SELECT sb.branch_id, e.seq, e.id, e.parent_id, e.entry_type, e.message
-		FROM session_branches sb JOIN entries e ON e.id=sb.tip_id
-		UNION ALL
-		SELECT b.branch_id, e.seq, e.id, e.parent_id, e.entry_type, e.message
-		FROM branch b JOIN entries e ON e.id=b.parent_id
-	) SELECT branch_id, message FROM branch WHERE entry_type=? ORDER BY branch_id, seq DESC`, EntryMessage)
-	if err != nil {
-		return nil, err
-	}
-	defer rows.Close()
-	stats := make(map[string]branchStatsValue)
-	for rows.Next() {
-		var branchID string
-		var raw sql.RawBytes
-		if err := rows.Scan(&branchID, &raw); err != nil {
-			return nil, err
-		}
-		stat := stats[branchID]
-		stat.messages++
-		if stat.preview == "" {
-			var message protocol.Message
-			if err := json.Unmarshal(raw, &message); err != nil {
-				return nil, err
-			}
-			var text strings.Builder
-			for _, block := range message.Content {
-				if block.Type == protocol.BlockText {
-					text.WriteString(block.Text)
-				}
-			}
-			if text.Len() > 0 {
-				preview := strings.Join(strings.Fields(text.String()), " ")
-				runes := []rune(preview)
-				if len(runes) > 120 {
-					preview = string(runes[:119]) + "…"
-				}
-				stat.preview = preview
-			}
-		}
-		stats[branchID] = stat
-	}
-	return stats, rows.Err()
 }
 
 // SelectBranch implements BranchStore.
@@ -800,21 +738,18 @@ func (s *SQLiteStore) DeleteBranchForRollback(branchID string) error {
 func (s *SQLiteStore) contextBranchEntries(tip string) ([]Entry, error) {
 	var markerID, boundaryID string
 	err := s.db.QueryRow(`
-		WITH RECURSIVE ancestry(id, parent_id, entry_type, summary, compacted_through, depth) AS (
-			SELECT id, parent_id, entry_type,
-				CASE WHEN entry_type = 'compaction' THEN summary END,
-				CASE WHEN entry_type = 'compaction' THEN compacted_through END, 0
-			FROM entries WHERE id = ?
+		WITH RECURSIVE ancestry(seq, id, parent_id, is_marker) AS (
+			SELECT seq, id, parent_id,
+				entry_type = 'compaction' AND (SELECT trim(summary) <> '' FROM entries WHERE seq = e.seq)
+			FROM entries e INDEXED BY entries_chain_idx WHERE id = ?
 			UNION ALL
-			SELECT e.id, e.parent_id, e.entry_type,
-				CASE WHEN e.entry_type = 'compaction' THEN e.summary END,
-				CASE WHEN e.entry_type = 'compaction' THEN e.compacted_through END, a.depth + 1
-			FROM entries e JOIN ancestry a ON e.id = a.parent_id
-			WHERE NOT (a.entry_type = ? AND trim(a.summary) <> '')
+			SELECT e.seq, e.id, e.parent_id,
+				e.entry_type = 'compaction' AND (SELECT trim(summary) <> '' FROM entries WHERE seq = e.seq)
+			FROM ancestry a CROSS JOIN entries e INDEXED BY entries_chain_idx ON e.id = a.parent_id
+			WHERE NOT a.is_marker
 		)
-		SELECT id, compacted_through FROM ancestry
-		WHERE entry_type = ? AND trim(summary) <> ''
-		ORDER BY depth ASC LIMIT 1`, tip, EntryCompaction, EntryCompaction).Scan(&markerID, &boundaryID)
+		SELECT id, (SELECT compacted_through FROM entries WHERE seq = ancestry.seq)
+		FROM ancestry WHERE is_marker`, tip).Scan(&markerID, &boundaryID)
 	if errors.Is(err, sql.ErrNoRows) {
 		return s.branchEntries(tip)
 	}
@@ -824,11 +759,7 @@ func (s *SQLiteStore) contextBranchEntries(tip string) ([]Entry, error) {
 	stopID, excludeID := boundaryID, boundaryID
 	if stopID != "" {
 		var onBranch int
-		lineageErr := s.db.QueryRow(`WITH RECURSIVE lineage(id, parent_id) AS (
-			SELECT id, parent_id FROM entries WHERE id=(SELECT parent_id FROM entries WHERE id=?)
-			UNION ALL
-			SELECT e.id, e.parent_id FROM entries e JOIN lineage l ON e.id=l.parent_id
-		) SELECT count(*) FROM lineage WHERE id=?`, markerID, stopID).Scan(&onBranch)
+		lineageErr := s.db.QueryRow(branchWalkSQL+` SELECT EXISTS(SELECT 1 FROM branch WHERE id = ? AND id <> ?)`, markerID, stopID, markerID).Scan(&onBranch)
 		if lineageErr != nil {
 			return nil, fmt.Errorf("session: sqlite validate context boundary: %w", lineageErr)
 		}
@@ -840,18 +771,17 @@ func (s *SQLiteStore) contextBranchEntries(tip string) ([]Entry, error) {
 		stopID, excludeID = markerID, ""
 	}
 	rows, err := s.db.Query(`
-		WITH RECURSIVE branch(seq, id, parent_id, entry_type, message, summary, compacted_through, meta_key, meta_value) AS (
-			SELECT seq, id, parent_id, entry_type, message, summary, compacted_through, meta_key, meta_value
-			FROM entries WHERE id = ?
+		WITH RECURSIVE branch(seq, id, parent_id) AS (
+			SELECT seq, id, parent_id FROM entries INDEXED BY entries_chain_idx WHERE id = ?
 			UNION ALL
-			SELECT e.seq, e.id, e.parent_id, e.entry_type, e.message, e.summary, e.compacted_through, e.meta_key, e.meta_value
-			FROM entries e JOIN branch b ON e.id = b.parent_id
+			SELECT e.seq, e.id, e.parent_id
+			FROM branch b CROSS JOIN entries e INDEXED BY entries_chain_idx ON e.id = b.parent_id
 			WHERE b.id <> ?
 		)
 		SELECT id, parent_id, entry_type,
 			CASE WHEN id = ? THEN NULL ELSE message END,
 			summary, compacted_through, meta_key, meta_value
-		FROM branch ORDER BY seq`, tip, stopID, excludeID)
+		FROM entries WHERE seq IN (SELECT seq FROM branch) ORDER BY seq`, tip, stopID, excludeID)
 	if err != nil {
 		return nil, fmt.Errorf("session: sqlite context branch: %w", err)
 	}
@@ -863,16 +793,9 @@ func (s *SQLiteStore) branchEntries(tip string) ([]Entry, error) {
 }
 
 func branchEntriesFrom(q sqliteQueryer, tip string) ([]Entry, error) {
-	rows, err := q.Query(`
-		WITH RECURSIVE branch(seq, id, parent_id, entry_type, message, summary, compacted_through, meta_key, meta_value) AS (
-			SELECT seq, id, parent_id, entry_type, message, summary, compacted_through, meta_key, meta_value
-			FROM entries WHERE id = ?
-			UNION ALL
-			SELECT e.seq, e.id, e.parent_id, e.entry_type, e.message, e.summary, e.compacted_through, e.meta_key, e.meta_value
-			FROM entries e JOIN branch b ON e.id = b.parent_id
-		)
+	rows, err := q.Query(branchWalkSQL+`
 		SELECT id, parent_id, entry_type, message, summary, compacted_through, meta_key, meta_value
-		FROM branch ORDER BY seq`, tip)
+		FROM entries WHERE seq IN (SELECT seq FROM branch) ORDER BY seq`, tip)
 	if err != nil {
 		return nil, fmt.Errorf("session: sqlite branch: %w", err)
 	}

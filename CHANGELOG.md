@@ -14,6 +14,9 @@ also include the generated GitHub comparison for the tagged commit.
 
 - The first `/resume` or `/sessions` in a project opens about 6 times faster. In
   a project with 115 saved conversations it went from 3.0 to 0.46 seconds.
+- Resuming a long conversation is faster, and turns in it no longer recount the
+  whole history. The first time each older conversation is opened, Snow adds two
+  small indexes to it, so that one opening is no faster than before.
 
 ## [0.1.0-alpha.11] - 2026-12-19
 

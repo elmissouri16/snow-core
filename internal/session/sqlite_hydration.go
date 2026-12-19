@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"slices"
 
 	"github.com/elmissouri16/snow-core/pkg/protocol"
 )
@@ -322,6 +323,13 @@ func (s *SQLiteStore) BranchHydration() (BranchHydrationSnapshot, error) {
 		snapshot, err := sqliteBranchHydrationSummaries(s.db, tip)
 		if err == nil {
 			snapshot.ContextUsage = summarizeBranchContextUsage(snapshot.Entries)
+			marked := func(kind uint8) bool {
+				return slices.ContainsFunc(snapshot.Entries, func(e BranchEntrySummary) bool { return e.AgentRunMarker == kind })
+			}
+			s.runStatsCache = agentRunStatsCache{
+				tip: tip, stats: AgentRunStats{Turns: snapshot.TurnCount, Steps: snapshot.StepCount},
+				turnMarked: marked(agentRunMarkerTurn), stepMarked: marked(agentRunMarkerStep),
+			}
 			return snapshot, nil
 		}
 		incomplete, ok := errors.AsType[*hydrationProjectionEntryError](err)
@@ -375,30 +383,9 @@ func repairHydrationProjectionEntry(db *sql.DB, entryID string) error {
 	return nil
 }
 
-// sqliteBranchHydrationSummaries reads meta columns only for meta entries: they
-// are stored after the message blob, so reaching them reads the whole message.
 func sqliteBranchHydrationSummaries(db *sql.DB, tip string) (BranchHydrationSnapshot, error) {
-	rows, err := db.Query(`
-		WITH RECURSIVE branch(seq, id, parent_id, entry_type, meta_key, meta_value) AS (
-			SELECT seq, id, parent_id, entry_type,
-				CASE WHEN entry_type='meta' THEN meta_key END,
-				CASE WHEN entry_type='meta' THEN meta_value END
-			FROM entries WHERE id = ?
-			UNION ALL
-			SELECT e.seq, e.id, e.parent_id, e.entry_type,
-				CASE WHEN e.entry_type='meta' THEN e.meta_key END,
-				CASE WHEN e.entry_type='meta' THEN e.meta_value END
-			FROM entries e JOIN branch b ON e.id = b.parent_id
-		)
-		SELECT b.id,
-			CASE
-				WHEN b.entry_type='meta' AND b.meta_key='agent_turn_v1'
-					AND b.meta_value IN ('user', 'goal', 'subagent') THEN 1
-				WHEN b.entry_type='meta' AND b.meta_key='agent_step_v1'
-					AND b.meta_value='provider' THEN 2
-				ELSE 0
-			END,
-			COALESCE(h.projection_version, 0), h.projection
+	rows, err := db.Query(branchWalkSQL+`
+		SELECT b.id, COALESCE(`+branchMarkerSQL+`, 0), COALESCE(h.projection_version, 0), h.projection
 		FROM branch b
 		LEFT JOIN entry_hydration_projection h ON h.entry_id = b.id
 		ORDER BY b.seq`, tip)
