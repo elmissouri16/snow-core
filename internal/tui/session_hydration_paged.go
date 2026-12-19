@@ -185,7 +185,14 @@ func (m *Model) hydrateSessionPaginated() bool {
 		if call.Type == protocol.BlockToolCall {
 			toolCallForMessage[i] = call
 		}
-		actualRows += m.hydrationMessageRowCount(message, call)
+	}
+	// Rendering only reads the model, so a long history can use several cores.
+	renderedRows := make([][]string, len(renderMessages))
+	inParallel(len(renderMessages), func(i int) {
+		renderedRows[i] = m.hydrationMessageRows(renderMessages[i], toolCallForMessage[i])
+	})
+	for _, rows := range renderedRows {
+		actualRows += len(rows)
 	}
 	if actualRows != sumHydrationRows(rowCounts[start:]) {
 		// The derived projection is rebuildable. Falling back keeps custom or
@@ -206,8 +213,7 @@ func (m *Model) hydrateSessionPaginated() bool {
 
 	hydrated := make([]string, 0, min(actualRows, maxTranscriptEntries))
 	skipRows := localSkipRows
-	for i, message := range renderMessages {
-		rows := m.hydrationMessageRows(message, toolCallForMessage[i])
+	for _, rows := range renderedRows {
 		if skipRows >= len(rows) {
 			skipRows -= len(rows)
 			continue

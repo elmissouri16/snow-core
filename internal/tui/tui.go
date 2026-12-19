@@ -464,6 +464,11 @@ type Model struct {
 	asker                   *tuiAsker
 	md                      *mdRenderer
 	thinkingMD              *mdRenderer
+	liveAssistant           liveMarkdown
+	liveThinking            liveMarkdown
+	livePlan                liveMarkdown
+	liveWrap                liveWrap
+	liveCost                time.Duration // time the latest redraw of streaming text took
 	subagentFleetMD         *mdRenderer
 	toolRunning             bool
 	activeToolCallID        string

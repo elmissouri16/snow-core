@@ -175,7 +175,7 @@ func TestThemeSwitchRerendersDurableMarkdownAndPreservesComposer(t *testing.T) {
 	}
 	theme, _ := makeTUITheme("ember")
 	want := resolvedThemeColor(theme.soft, terminalDark)
-	if got := dereferenceString(m.md.style.Text.Color); got != want {
+	if got := dereferenceString(m.md.style.Paragraph.Color); got != want {
 		t.Fatalf("active markdown foreground=%q want %q", got, want)
 	}
 }
@@ -186,7 +186,7 @@ func TestMarkdownStylesUseSemanticThemeColors(t *testing.T) {
 		t.Fatal(err)
 	}
 	style := markdownStyleForTheme(theme, true, false)
-	if got := dereferenceString(style.Text.Color); got != "#FFF7ED" {
+	if got := dereferenceString(style.Paragraph.Color); got != "#FFF7ED" {
 		t.Fatalf("markdown foreground=%q want #FFF7ED", got)
 	}
 	if got := dereferenceString(style.H1.Color); got != "#FDBA74" {
@@ -196,7 +196,7 @@ func TestMarkdownStylesUseSemanticThemeColors(t *testing.T) {
 		t.Fatalf("markdown code=%q want #FDE047", got)
 	}
 	thinking := markdownStyleForTheme(theme, true, true)
-	if got := dereferenceString(thinking.Text.Color); got != "#B8A99A" {
+	if got := dereferenceString(thinking.Paragraph.Color); got != "#B8A99A" {
 		t.Fatalf("thinking foreground=%q want #B8A99A", got)
 	}
 	for _, background := range []*string{style.Document.BackgroundColor, style.Code.BackgroundColor, style.CodeBlock.BackgroundColor} {

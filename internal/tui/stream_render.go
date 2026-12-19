@@ -33,16 +33,18 @@ func (m *Model) scheduleTranscriptFlush() tea.Cmd {
 
 func (m *Model) transcriptFlushDelay() time.Duration {
 	liveBytes := m.assistantBuf.Len() + m.thinkingBuf.Len() + m.planBuf.Len()
+	delay := streamFlushFast
 	switch {
 	case liveBytes > 1024*1024:
-		return streamFlushVerySlow
+		delay = streamFlushVerySlow
 	case liveBytes > 256*1024:
-		return streamFlushSlow
+		delay = streamFlushSlow
 	case liveBytes > 64*1024:
-		return streamFlushMedium
-	default:
-		return streamFlushFast
+		delay = streamFlushMedium
 	}
+	// A long list or code block is redrawn as a whole. Leave most of the time
+	// to typing and scrolling.
+	return max(delay, min(4*m.liveCost, streamFlushVerySlow))
 }
 
 func (m *Model) flushTranscriptImmediately() {

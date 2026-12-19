@@ -18,8 +18,10 @@ usage guidance lives in [Using Snow](using-snow.md).
 
 ## Goals
 
-- Responsive rendering keeps streaming text cheap to draw; finalized content
-  receives full Markdown rendering only at a boundary.
+- Streaming text is rendered as Markdown. Finished blocks are rendered and
+  wrapped once, so an update costs only the block being written. Updates slow
+  down when that block is expensive, and one unfinished block over 16 KB stays
+  plain until it ends.
 - Bounded work caps each update at 256 logical events, bounds the event
   mailbox bytes, and truncates tool previews.
 - Streaming updates hand off losslessly and in order: lifecycle events are
@@ -34,7 +36,7 @@ The versions below are load-bearing and must not drift during refactors.
 | `charm.land/bubbletea/v2` | `v2.0.9` | Alternate-screen program loop, `WindowSizeMsg`, mouse reporting |
 | `charm.land/bubbles/v2` | `v2.2.1` | Transcript `viewport.Model`, textarea, spinner |
 | `charm.land/lipgloss/v2` | `v2.0.6` | Frame styling and width-aware layout |
-| `github.com/charmbracelet/glamour` | `v1.0.0` | Markdown-to-ANSI rendering for finalized transcript content |
+| `github.com/charmbracelet/glamour` | `v1.0.0` | Markdown-to-ANSI rendering for transcript content |
 
 The textarea component is a reproducible local snapshot of Bubbles v2.2.1 with
 printable-ASCII wrapping and visible-row rendering optimizations. Its Unicode path and input lifecycle

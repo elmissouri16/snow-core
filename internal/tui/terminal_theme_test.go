@@ -94,7 +94,7 @@ func TestBackgroundChangePreservesDraftDialogScrollAndLiveState(t *testing.T) {
 	if !m.busy || m.assistantBuf.String() != "streaming text" || m.latestPlan != "live plan" || m.contextTokens != 123 || m.turnCount != 7 || m.stepCount != 9 || m.lastUsage != usage {
 		t.Fatal("appearance changed live run state")
 	}
-	if m.md.style.Text.Color == nil || *m.md.style.Text.Color != activeTUITheme.soft.Light {
+	if m.md.style.Paragraph.Color == nil || *m.md.style.Paragraph.Color != activeTUITheme.soft.Light {
 		t.Fatal("Markdown palette did not resolve light colors")
 	}
 	renderer := m.md.renderer

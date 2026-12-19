@@ -37,6 +37,7 @@ func (m *Model) switchSession(st session.Store) error {
 	m.assistantBuf.Reset()
 	m.thinkingBuf.Reset()
 	m.planBuf.Reset()
+	m.liveAssistant, m.liveThinking, m.livePlan = liveMarkdown{}, liveMarkdown{}, liveMarkdown{}
 	m.latestPlan = ""
 	goalState, goalStateErr := m.app.GoalState()
 	if goalStateErr != nil {

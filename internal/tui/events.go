@@ -655,6 +655,7 @@ func (m *Model) finalizeThinking() {
 	m.thinkingMD.clearCache()
 	m.transcriptBaseDirty = true
 	m.thinkingBuf.Reset()
+	m.liveThinking = liveMarkdown{}
 	m.refreshTranscript()
 }
 
@@ -673,6 +674,7 @@ func (m *Model) finalizeAssistant() {
 		m.md.clearCache()
 		m.transcriptBaseDirty = true
 		m.assistantBuf.Reset()
+		m.liveAssistant = liveMarkdown{}
 		m.refreshTranscript()
 	}
 }
@@ -715,12 +717,15 @@ func (m *Model) renderUserMessage(text string) string {
 // The user prompt already has a distinct surface; the response should read as
 // a clean continuation, like the pi transcript.
 func (m *Model) renderAssistantBody(text string) string {
-	width := m.transcript.Width() - 4
+	return renderMarkdownBody(m.md, text, m.transcript.Width()-4)
+}
+
+func renderMarkdownBody(renderer *mdRenderer, text string, width int) string {
 	body := strings.TrimSpace(text)
-	if m.md != nil && looksLikeMarkdown(body) {
-		body = strings.TrimSpace(m.md.render(body, width))
+	if renderer == nil || body == "" {
+		return body
 	}
-	return styleAssistant.Render(body)
+	return strings.TrimSpace(renderer.render(body, width))
 }
 
 func (m *Model) finalizePlan() {
@@ -733,17 +738,13 @@ func (m *Model) finalizePlan() {
 	m.md.clearCache()
 	m.transcriptBaseDirty = true
 	m.planBuf.Reset()
+	m.livePlan = liveMarkdown{}
 	m.currentPlanID = ""
 	m.refreshTranscript()
 }
 
 func (m *Model) renderPlanBody(text string) string {
-	body := strings.TrimSpace(text)
-	width := m.transcript.Width() - 4
-	if m.md != nil {
-		body = strings.TrimSpace(m.md.render(body, width))
-	}
-	return styleHeader.Render("Plan") + "\n" + body
+	return styleHeader.Render("Plan") + "\n" + renderMarkdownBody(m.md, text, m.transcript.Width()-4)
 }
 
 func (m *Model) renderPlanUpdate(update protocol.PlanUpdate) string {
@@ -765,33 +766,23 @@ func (m *Model) renderPlanUpdate(update protocol.PlanUpdate) string {
 	return b.String()
 }
 
+const thinkingLabel = "think: "
+
+func (m *Model) thinkingWidth() int {
+	return max(10, m.transcript.Width()-lipgloss.Width(thinkingLabel)-4)
+}
+
 func (m *Model) renderThinkingBody(text string) string {
-	body := strings.TrimSpace(text)
+	return labelThinking(renderMarkdownBody(m.thinkingMD, text, m.thinkingWidth()))
+}
+
+func labelThinking(body string) string {
 	if body == "" {
 		return ""
 	}
-	label := "think: "
-	width := max(10, m.transcript.Width()-lipgloss.Width(label)-4)
-	if m.thinkingMD != nil {
-		body = strings.TrimSpace(m.thinkingMD.render(body, width))
-	} else {
-		body = styleThinking.Render(body)
-	}
-	lines := strings.Split(body, "\n")
-	if len(lines) == 1 {
-		return styleThinking.Render(label) + lines[0]
-	}
-	indent := strings.Repeat(" ", lipgloss.Width(label))
-	return styleThinking.Render(label) + lines[0] + "\n" + indent + strings.Join(lines[1:], "\n"+indent)
-}
-
-func looksLikeMarkdown(text string) bool {
-	for _, marker := range []string{"# ", "## ", "- ", "* ", "```", "`", "[", "> "} {
-		if strings.Contains(text, marker) {
-			return true
-		}
-	}
-	return false
+	indent := strings.Repeat(" ", lipgloss.Width(thinkingLabel))
+	body = strings.ReplaceAll(body, "\n", "\n"+indent)
+	return styleThinking.Render(thinkingLabel) + strings.ReplaceAll(body, "\n"+indent+"\n", "\n\n")
 }
 
 func renderBlockedGoalTranscript(goal *protocol.ThreadGoal) string {
@@ -822,9 +813,7 @@ func (m *Model) pushLine(s string) {
 func (m *Model) liveText() string {
 	var b strings.Builder
 	if m.thinkingBuf.Len() > 0 {
-		// Streaming deltas stay cheap; finalized thinking is rendered as Markdown
-		// once in finalizeThinking, matching the assistant streaming path.
-		b.WriteString(styleThinking.Render(m.thinkingBuf.String()))
+		b.WriteString(labelThinking(m.liveThinking.render(m.thinkingMD, m.thinkingBuf.String(), m.thinkingWidth())))
 	} else if m.showThinkingPlaceholder() {
 		b.WriteString(styleThinking.Render(m.thinkingSpinner.View() + " thinking…"))
 	}
@@ -832,14 +821,13 @@ func (m *Model) liveText() string {
 		if b.Len() > 0 {
 			b.WriteString("\n")
 		}
-		// Keep streaming text cheap. Markdown is rendered once when finalized.
-		b.WriteString(styleAssistant.Render(m.assistantBuf.String()))
+		b.WriteString(m.liveAssistant.render(m.md, m.assistantBuf.String(), m.transcript.Width()-4))
 	}
 	if m.planBuf.Len() > 0 {
 		if b.Len() > 0 {
 			b.WriteString("\n")
 		}
-		b.WriteString(styleHeader.Render("Plan") + "\n" + styleAssistant.Render(m.planBuf.String()))
+		b.WriteString(styleHeader.Render("Plan") + "\n" + m.livePlan.render(m.md, m.planBuf.String(), m.transcript.Width()-4))
 	}
 	if m.activeToolRows > 0 {
 		if b.Len() > 0 {

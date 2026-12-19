@@ -737,7 +737,7 @@ func TestModelThinkingOnlyTurn(t *testing.T) {
 	}
 }
 
-func TestModelThinkingStreamsCheaplyAndFinalizesMarkdown(t *testing.T) {
+func TestModelThinkingStreamsAndFinalizesMarkdown(t *testing.T) {
 	m := newModel(context.Background(), app.Options{})
 	buildAppForTest(t, m)
 	m.width = 100
@@ -765,8 +765,8 @@ func TestModelThinkingStreamsCheaplyAndFinalizesMarkdown(t *testing.T) {
 			t.Fatalf("incremental reasoning missing %q: %q", want, secondPlain)
 		}
 	}
-	if !strings.Contains(secondPlain, "**") {
-		t.Fatalf("live reasoning unexpectedly performed full Markdown rendering: %q", secondPlain)
+	if strings.Contains(secondPlain, "**") {
+		t.Fatalf("live reasoning shows Markdown syntax: %q", secondPlain)
 	}
 	m.finalizeThinking()
 	finalized := stripANSI(strings.Join(m.lines, "\n"))

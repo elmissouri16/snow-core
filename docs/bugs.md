@@ -1,5 +1,25 @@
 # Known bugs
 
+## BUG-281: The terminal drops HTML-like text from finished answers
+
+- **Status:** Resolved — verified by rendering the reported text.
+- **Severity:** Medium
+- **Surface:** Terminal Markdown rendering (`internal/tui/markdown.go`).
+- **Evidence:** "Put `<Header />` above", written without backticks, rendered as "Put  above". Glamour removes HTML tags, so words disappeared without a trace.
+- **Impact:** Answers about HTML, JSX, or generics could lose the part that mattered.
+- **Resolution:** Tags outside code are escaped before rendering and shown as written.
+- **Verification:** `TestFinishedMarkdownRendersWithoutCommonMarkers` and `TestTerminalMarkdownSource`.
+
+## BUG-280: Some finished terminal answers keep their Markdown syntax
+
+- **Status:** Resolved — verified by rendering the reported text.
+- **Severity:** Low
+- **Surface:** Terminal answers (`internal/tui/events.go`).
+- **Evidence:** A short marker list decided whether an answer was Markdown. It missed text whose only formatting was `**bold**.`, a numbered list, or a table without spaces, so those showed raw syntax permanently.
+- **Impact:** Formatting was inconsistent between answers.
+- **Resolution:** Every answer is rendered as Markdown. Line breaks are preserved, so plain text keeps its layout.
+- **Verification:** `TestFinishedMarkdownRendersWithoutCommonMarkers`.
+
 ## BUG-279: Snow processes that start together can fail with "database is locked"
 
 - **Status:** Resolved — verified by starting real Snow processes together.

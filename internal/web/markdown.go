@@ -14,6 +14,8 @@ import (
 	"github.com/microcosm-cc/bluemonday"
 	"github.com/yuin/goldmark"
 	"github.com/yuin/goldmark/extension"
+
+	"github.com/elmissouri16/snow-core/pkg/markdown"
 )
 
 const markdownHTMLLimit = 128 << 10
@@ -107,7 +109,11 @@ func displaySnapshot(snapshot RuntimeSnapshot) RuntimeSnapshot {
 			snapshot.Messages[i].CanEdit = false
 		}
 		if snapshot.Messages[i].Role == "assistant" || snapshot.Messages[i].Role == "plan" {
-			snapshot.Messages[i].HTML = string(markdownHTML(snapshot.Messages[i].Text))
+			text := snapshot.Messages[i].Text
+			if snapshot.Messages[i].streaming {
+				text = markdown.Complete(text)
+			}
+			snapshot.Messages[i].HTML = string(markdownHTML(text))
 		}
 	}
 	return snapshot

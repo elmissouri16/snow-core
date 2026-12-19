@@ -127,7 +127,7 @@ keeps UI dependencies out of core packages.
 │   ├── shellanalysis/       # shell-command analysis for permission preflight
 │   ├── skills/              # Agent Skills parser, catalog, and activation tools
 │   ├── subagent/            # root manager, context projection, roles, V2 tools
-│   ├── tempfile/            # crash-orphaned atomic-write cleanup
+│   ├── tempfile/            # atomic-write flush and orphan cleanup
 │   ├── tools/               # Tool/Registry/ToolHost interfaces + BM25 router
 │   │   ├── builtin/         # file, shell, search, and deferred web tools
 │   │   └── router/          # deferred-tool BM25 routing index
@@ -138,6 +138,7 @@ keeps UI dependencies out of core packages.
 │   └── web/                 # RPC-backed manager, templates, static assets, frontend
 ├── pkg/
 │   ├── agentclient/         # manager-to-worker contracts and RPC/process adapters
+│   ├── markdown/            # display of Markdown that is still streaming
 │   ├── mcp/                 # dependency-light public MCP server config/status
 │   ├── plugin/              # dependency-light public extension contract
 │   ├── protocol/            # dependency-light public messages/events/models
@@ -188,11 +189,12 @@ keeps UI dependencies out of core packages.
 | `internal/filehistory` | Private originals and an append-only change log for file rewind. Records precede each built-in mutation; workspace-scoped rather than branch-scoped, so it is not part of the session tree |
 | `internal/goal` | Branch-scoped persistent Thread Goals lifecycle |
 | `internal/plan` | Plan collaboration-mode contract and parser |
-| `internal/tempfile` | Crash-orphaned atomic-write cleanup |
+| `internal/tempfile` | Flush before atomic replacement; crash-orphaned temporary-file cleanup |
 | `internal/userinput` | Model-requested host-question coordination |
 | `internal/sandbox` | Optional macOS Seatbelt confinement for shell commands |
 | `internal/worktree` | Detached clean Git-worktree fork utility |
 | `pkg/plugin` | Dependency-light public extension contract |
+| `pkg/markdown` | Display of Markdown that is still streaming, shared by the TUI and the web manager |
 | `pkg/mcp` | Dependency-light public MCP server config/status |
 | `pkg/protocol` | Dependency-light public messages/events/models |
 | `pkg/protocol/schema` | Network-free Draft 2020-12 wire schemas |
@@ -940,6 +942,38 @@ about 256 KiB more live heap; checkpoint stress peak RSS fell about 14%.
 See [the complete measurements](runtime-fixes-performance.md) for raw
 results, reproduction commands, smaller regressions, and scope limitations.
 
+The 2026-12-19 pass targeted waits a person notices. Medians of five alternating
+before/after rounds (Go 1.27.5, Apple M3 Pro, 11 cores) over a frozen copy of
+this repository, and over copies of three real conversations with 5,706 to 9,085
+messages:
+
+| Operation | Before | After |
+|---|---:|---:|
+| `glob` whole repository | 136.9 ms | 24.1 ms |
+| `grep` one word | 320.1 ms | 84.1 ms |
+| `grep` `a\|b\|c` | 882.4 ms | 131.9 ms |
+| `grep` ignoring case | 723.6 ms | 151.2 ms |
+| `write` 16 KB | 8.82 ms | 1.12 ms |
+| `edit`, first change to a file in a turn | 14.15 ms | 1.79 ms |
+| Reopen a conversation (three samples) | 405 / 562 / 517 ms | 186 / 184 / 175 ms |
+
+- The search walk takes file types and the presence of ignore files from each
+  directory listing, so it opens only directories, ignore files that exist, and
+  files `grep` reads.
+- `grep` searches up to eight files at once. Results are emitted in walk order
+  with the serial limits. Literals that every match must contain rule out files
+  up to 256 KiB in one pass.
+- File replacement uses `tempfile.Flush`, a write barrier (`F_BARRIERFSYNC`) on
+  macOS instead of `F_FULLFSYNC`. Contents reach storage before the rename, at
+  about 0.5 ms more per save than plain `fsync`. See the [durability limit](security.md#protect-files-and-processes).
+- Reopening renders and wraps history on up to eight cores. Branch queries read
+  columns stored after a message blob only for rows that need them, and use the
+  hydration projection to rule out messages before parsing them.
+
+150 search calls over two trees and the three rendered transcripts were
+byte-identical before and after. Startup, key echo, and per-step overhead did
+not change.
+
 ### Tool interfaces
 
 ```go
@@ -1554,6 +1588,11 @@ against v1. The follow-up audit adds stable 8 KiB insertion/deletion fixtures fo
 ASCII, accented text, CJK, and emoji; fixed latency improves 11–34% against v1.
 The standard benchmark gate covers both sets of fixtures. See
 [TUI performance](tui-performance.md#charm-v2-migration-measurements).
+
+While text streams, `internal/tui/markdown_live.go` renders and wraps each finished
+Markdown block once, and redraws only the block being written. `pkg/markdown`
+finds that block and completes half-typed syntax. The finished text is rendered
+once more as a whole, so later link definitions apply.
 
 The TUI renders a transcript with markdown, streaming updates, palette-specific
 adaptive full-width user-turn surfaces for scanning long conversations,

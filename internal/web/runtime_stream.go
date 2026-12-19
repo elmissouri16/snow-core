@@ -65,6 +65,9 @@ func (r *liveRuntime) publishLocked() {
 	r.refreshQueueLocked()
 	r.refreshSteerLocked()
 	r.refreshVersionsLocked()
+	for i := range r.snapshot.Messages {
+		r.snapshot.Messages[i].streaming = r.busy && (i == r.assistant || i == r.plan)
+	}
 	r.snapshot.Revision++
 	for sub := range r.subscribers {
 		select {

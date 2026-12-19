@@ -23,6 +23,7 @@ const runtimeHistoryCount = 100
 // its local ID never claims a persisted assistant SourceID.
 type RuntimeMessage struct {
 	imageTurnMarker bool                      // Live-only evidence: run stats follow the persisted turn marker.
+	streaming       bool                      // More text may arrive, so Markdown can end half typed.
 	Images          []MessageImage            `json:"images,omitempty"`
 	SourceSpanID    string                    `json:"-"`
 	SourceTurnID    string                    `json:"-"`

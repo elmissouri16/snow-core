@@ -57,6 +57,11 @@ also include the generated GitHub comparison for the tagged commit.
 
 ### Fixed
 
+- Encoded control characters in a model's answer no longer reach the terminal,
+  where they could act as terminal commands. Upgrading is recommended.
+- The terminal no longer drops HTML-like text such as `<Header />` from finished
+  answers, and formats answers whose only Markdown is bold text, a numbered
+  list, or a compact table.
 - Starting several Snow processes in one project at the same moment no longer
   fails now and then with `database is locked`.
 - Snow now stops a turn that keeps repeating earlier tool calls with the same
@@ -110,6 +115,23 @@ also include the generated GitHub comparison for the tagged commit.
 
 ### Changed
 
+- Answers, thinking, and plans in the terminal are formatted while they stream
+  instead of showing Markdown syntax until they finish. Half-typed emphasis,
+  code, links, and tables are tidied as they arrive, and the Web Manager does
+  the same for the answer being written. One unfinished list, table, or code
+  block larger than 16 KB stays plain until it ends.
+- Headings in the terminal use color, bold, and underline instead of `#` marks,
+  and line breaks inside a paragraph are kept.
+- File search, file changes, and reopening long conversations are faster. In
+  local measurements on an Apple M3 Pro, `glob` is about 6 times faster, `grep`
+  3 to 7 times, `write` and `edit` 7 to 8 times, and reopening conversations
+  with more than 5,000 messages 2 to 3 times. Search results are unchanged,
+  except that `glob` now also lists files Snow has no permission to read.
+- On macOS, `write` and `edit` use a write barrier instead of waiting for the
+  drive to empty its own cache. A crash or sudden power loss still leaves either
+  the whole old file or the whole new one, but power loss can undo the newest
+  changes. See
+  [file protection](docs/security.md#protect-files-and-processes).
 - Settings in the Web Manager is shorter and plainer. Model defaults are one
   control per setting (pick a value or leave it on Inherit) instead of an
   operation picker per row; provider status is a single check; each workspace

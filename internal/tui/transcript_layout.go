@@ -99,11 +99,13 @@ func (m *Model) refreshTranscriptWithForce(force bool) {
 			m.transcriptBaseSynced = 0
 		}
 		if delta := stableLines[m.transcriptBaseSynced:]; len(delta) > 0 {
-			wrapped := strings.Join(delta, "\n")
+			var wrapped string
 			if width > 0 {
 				// Wrapping is line-local, so appending the newly stable suffix is
 				// equivalent to reflowing the complete transcript at this width.
-				wrapped = wrapTranscript(wrapped, width)
+				wrapped = wrapTranscriptEntries(delta, width)
+			} else {
+				wrapped = strings.Join(delta, "\n")
 			}
 			var base strings.Builder
 			base.Grow(len(m.transcriptBase) + len(wrapped) + 1)
@@ -119,10 +121,14 @@ func (m *Model) refreshTranscriptWithForce(force bool) {
 		m.transcriptBaseDirty = false
 		m.transcriptBaseAppend = false
 	}
+	liveStarted := time.Now()
 	live := m.liveText()
-	if live != "" && width > 0 {
-		live = wrapTranscript(live, width)
+	if live == "" {
+		m.liveWrap = liveWrap{}
+	} else if width > 0 {
+		live = m.liveWrap.wrap(live, width)
 	}
+	m.liveCost = time.Since(liveStarted)
 	baseContent := m.transcriptBase
 	if live != "" && !force && len(baseContent) > maxStreamingTranscriptSnapshotBytes {
 		baseContent = styleFooter.Render("── older transcript hidden while streaming; scroll up to load ──") + "\n" + boundedRenderedTail(baseContent, maxStreamingTranscriptSnapshotBytes)

@@ -1,6 +1,7 @@
 package tui
 
 import (
+	"regexp"
 	"strings"
 	"sync"
 
@@ -15,9 +16,11 @@ import (
 // One renderer is reused across messages; renders are cached by (raw, width)
 // so the streaming path re-renders only when a new delta actually changes the
 // text. Width or theme changes recreate the renderer and drop the cache.
+// liveMarkdown builds on it for text that is still streaming.
 type mdRenderer struct {
 	mu       sync.Mutex
-	renderer *glamour.TermRenderer
+	renderer *glamour.TermRenderer   // nil while a caller uses it
+	spare    []*glamour.TermRenderer // extra renderers from concurrent calls
 	width    int
 	lastRaw  string
 	lastOut  string
@@ -25,6 +28,8 @@ type mdRenderer struct {
 	style    *ansi.StyleConfig
 	thinking bool
 }
+
+var blankLines = regexp.MustCompile(`\n[ \t]*\n[ \t]*\n`)
 
 func newMarkdownRenderer() *mdRenderer {
 	return &mdRenderer{style: markdownStyleForTheme(activeTUITheme, terminalDark, false)}
@@ -67,10 +72,6 @@ func markdownStyleForTheme(theme tuiTheme, dark, thinking bool) *ansi.StyleConfi
 		&style.H4.StylePrimitive,
 		&style.H5.StylePrimitive,
 		&style.H6.StylePrimitive,
-		&style.Text,
-		&style.Strikethrough,
-		&style.Emph,
-		&style.Strong,
 		&style.HorizontalRule,
 		&style.Item,
 		&style.Enumeration,
@@ -105,10 +106,19 @@ func markdownStyleForTheme(theme tuiTheme, dark, thinking bool) *ansi.StyleConfi
 	style.CodeBlock.Color = stringPointer(warning)
 	style.CodeBlock.Theme = ""
 	style.CodeBlock.Chroma = nil
-	style.Table.Color = stringPointer(muted)
+	// Text without a color of its own takes the color of its block, so headings
+	// keep their accent throughout.
+	for _, inline := range []*ansi.StylePrimitive{&style.Text, &style.Strikethrough, &style.Emph, &style.Strong} {
+		inline.Color, inline.BackgroundColor = nil, nil
+	}
+	bold, underline, plain := true, true, false
 	for _, heading := range []*ansi.StyleBlock{&style.Heading, &style.H1, &style.H2, &style.H3, &style.H4, &style.H5, &style.H6} {
 		heading.Color = stringPointer(accent)
+		heading.Prefix, heading.Suffix = "", ""
+		heading.Bold = &plain
 	}
+	style.H1.Bold, style.H1.Underline = &bold, &underline
+	style.H2.Bold = &bold
 
 	zero := uint(0)
 	style.Document.Margin = &zero
@@ -131,7 +141,7 @@ func (r *mdRenderer) applyTheme(theme tuiTheme) {
 	}
 	r.mu.Lock()
 	r.style = markdownStyleForTheme(theme, terminalDark, r.thinking)
-	r.renderer = nil
+	r.renderer, r.spare = nil, nil
 	r.width = 0
 	r.lastRaw = ""
 	r.lastOut = ""
@@ -150,6 +160,7 @@ func (r *mdRenderer) clearCache() {
 	r.lastRaw = ""
 	r.lastOut = ""
 	r.lastW = 0
+	r.spare = nil
 	r.mu.Unlock()
 }
 
@@ -164,38 +175,65 @@ func (m *Model) clearFinalizedMarkdownCaches() {
 // render converts markdown to ANSI, word-wrapped at width. On any failure it
 // degrades to the raw text so the transcript never goes blank.
 func (r *mdRenderer) render(md string, width int) string {
-	r.mu.Lock()
-	defer r.mu.Unlock()
 	if width < 10 {
 		width = 10
 	}
-	if r.renderer == nil || r.width != width {
-		if r.style == nil {
-			r.style = markdownStyleForTheme(activeTUITheme, terminalDark, r.thinking)
-		}
-		tr, err := glamour.NewTermRenderer(
-			glamour.WithStyles(*r.style),
+	r.mu.Lock()
+	if r.width != width {
+		r.renderer, r.spare, r.width = nil, nil, width
+		r.lastRaw, r.lastOut, r.lastW = "", "", 0
+	}
+	if r.style == nil {
+		r.style = markdownStyleForTheme(activeTUITheme, terminalDark, r.thinking)
+	}
+	if md == r.lastRaw && r.lastW == width {
+		defer r.mu.Unlock()
+		return r.lastOut
+	}
+	style := r.style
+	renderer := r.renderer
+	r.renderer = nil
+	if last := len(r.spare) - 1; renderer == nil && last >= 0 {
+		renderer, r.spare = r.spare[last], r.spare[:last]
+	}
+	r.mu.Unlock()
+
+	if renderer == nil {
+		created, err := glamour.NewTermRenderer(
+			glamour.WithStyles(*style),
 			glamour.WithWordWrap(width),
+			glamour.WithPreservedNewLines(),
 		)
 		if err != nil {
 			return md
 		}
-		r.renderer = tr
-		r.width = width
-		r.lastRaw, r.lastOut, r.lastW = "", "", 0
+		renderer = created
 	}
-	if md == r.lastRaw && r.lastW == width {
-		return r.lastOut
+	out, err := renderer.Render(terminalMarkdown(md))
+	if err == nil {
+		out = trimANSIRight(strings.TrimRight(out, "\n"))
+		// Glamour leaves an extra blank line after a nested list. Keep repeated
+		// blank lines only where the source, such as a code block, has them.
+		for !blankLines.MatchString(md) && strings.Contains(out, "\n\n\n") {
+			out = strings.ReplaceAll(out, "\n\n\n", "\n\n")
+		}
 	}
-	out, err := r.renderer.Render(md)
+
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	// A theme or width change while rendering makes this renderer stale.
+	current := r.width == width && r.style == style
+	if current && r.renderer == nil {
+		r.renderer = renderer
+	} else if current {
+		r.spare = append(r.spare, renderer)
+	}
 	if err != nil {
 		return md
 	}
-	out = strings.TrimRight(out, "\n")
-	if r.style != nil {
-		out = trimANSIRight(out)
+	if current {
+		r.lastRaw, r.lastOut, r.lastW = md, out, width
 	}
-	r.lastRaw, r.lastOut, r.lastW = md, out, width
 	return out
 }
 

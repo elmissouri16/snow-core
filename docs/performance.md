@@ -87,7 +87,9 @@ and 4,096 rule slots, charging backing-array capacity. When either limit is
 reached, rule assembly continues uncached with unchanged precedence. Caches do
 not survive between searches. Complete buffered grep lines need only one owned
 string copy; fragmented lines and oversized-line draining retain their existing
-bounded behavior.
+bounded behavior. `-cpu=1` measures one `grep` worker; omit it to measure the
+parallel search. Results are recorded in
+[`docs/architecture.md`](architecture.md#performance-evidence-2026-08-24).
 
 ## Ceiling policy
 

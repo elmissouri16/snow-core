@@ -34,6 +34,37 @@ func wrapTranscript(text string, width int) string {
 	return out.String()
 }
 
+// wrapTranscriptEntries wraps complete transcript entries, which never carry
+// styling into the next one, and spreads long histories over several cores.
+func wrapTranscriptEntries(entries []string, width int) string {
+	const minGroupBytes = 32 << 10
+	total := 0
+	for _, entry := range entries {
+		total += len(entry)
+	}
+	groupBytes := max(minGroupBytes, total/renderWorkers()+1)
+	groups := make([][]string, 0, renderWorkers())
+	start, size := 0, 0
+	for i, entry := range entries {
+		size += len(entry)
+		if size >= groupBytes {
+			groups = append(groups, entries[start:i+1])
+			start, size = i+1, 0
+		}
+	}
+	if start < len(entries) {
+		groups = append(groups, entries[start:])
+	}
+	if len(groups) == 1 {
+		return wrapTranscript(strings.Join(entries, "\n"), width)
+	}
+	wrapped := make([]string, len(groups))
+	inParallel(len(groups), func(i int) {
+		wrapped[i] = wrapTranscript(strings.Join(groups[i], "\n"), width)
+	})
+	return strings.Join(wrapped, "\n")
+}
+
 func isolateTranscriptRows(text string) string {
 	if strings.IndexByte(text, '\x1b') < 0 && strings.IndexByte(text, '\x9b') < 0 && strings.IndexByte(text, '\x9d') < 0 {
 		return text
