@@ -57,6 +57,8 @@ also include the generated GitHub comparison for the tagged commit.
 
 ### Fixed
 
+- Starting several Snow processes in one project at the same moment no longer
+  fails now and then with `database is locked`.
 - Snow now stops a turn that keeps repeating earlier tool calls with the same
   results, after reminding the model twice. Alternating calls, and re-reading
   files that compaction just dropped, could previously run without limit

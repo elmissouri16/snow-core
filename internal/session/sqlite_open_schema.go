@@ -13,7 +13,8 @@ import (
 	"time"
 
 	"github.com/elmissouri16/snow-core/pkg/protocol"
-	_ "modernc.org/sqlite"
+	"modernc.org/sqlite"
+	sqlite3 "modernc.org/sqlite/lib"
 )
 
 // ValidateSQLiteSession verifies that path is an existing Snow session without
@@ -298,7 +299,7 @@ func newSQLiteStore(path, cwd string, opts Options, existingOnly bool) (*SQLiteS
 		closeLease()
 		return nil, e
 	}
-	if err := db.Ping(); err != nil {
+	if err := pingWhenFree(db); err != nil {
 		return closeDB(fmt.Errorf("session: sqlite ping: %w", err))
 	}
 	if existingOnly {
@@ -408,6 +409,20 @@ func newSQLiteStore(path, cwd string, opts Options, existingOnly bool) (*SQLiteS
 	}
 	s.tip = activeTip
 	return s, nil
+}
+
+// pingWhenFree connects, waiting while another process has the file locked.
+// SQLite can skip busy_timeout while it switches a database to WAL.
+func pingWhenFree(db *sql.DB) error {
+	deadline := time.Now().Add(5 * time.Second)
+	for {
+		err := db.Ping()
+		var failure *sqlite.Error
+		if !errors.As(err, &failure) || failure.Code()&0xff != sqlite3.SQLITE_BUSY || time.Now().After(deadline) {
+			return err
+		}
+		time.Sleep(5 * time.Millisecond)
+	}
 }
 
 func sqliteReadOnlyDSN(path string) string {

@@ -54,6 +54,13 @@ snow login <provider>
 }
 ```
 
+**T3 Code:** open **Settings → Providers → Add provider → Show more → Local ACP
+command**. Enter the path of `snow` as the executable and `acp` as its only
+argument. T3 Code's default permission mode, **Full access**, approves every
+Snow request automatically. Choose **Supervised** to be asked. Snow reads and
+writes files and runs commands itself there, because T3 Code does not offer its
+own to local agents.
+
 Other ACP editors need the same command and argument. If the editor cannot find
 `snow`, use its full path, which `command -v snow` prints.
 
