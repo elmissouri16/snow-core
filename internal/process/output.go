@@ -111,6 +111,17 @@ func (r *outputRing) read(cursor *int64, maxBytes int, allowIncomplete bool) (ou
 	}, nil
 }
 
+// newest returns the cursor that starts the last maxBytes of output, moved
+// forward past a partial UTF-8 rune.
+func (r *outputRing) newest(maxBytes int) int64 {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	offset := max(0, len(r.data)-maxBytes)
+	for limit := offset + utf8.UTFMax - 1; offset > 0 && offset < min(limit, len(r.data)) && !utf8.RuneStart(r.data[offset]); offset++ {
+	}
+	return r.start + int64(offset)
+}
+
 func (r *outputRing) tail(maxBytes int) []byte {
 	r.mu.Lock()
 	defer r.mu.Unlock()

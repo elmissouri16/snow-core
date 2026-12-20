@@ -156,12 +156,22 @@ python3 -m unittest discover -s scripts/tests -p 'test_*.py' -v
 python3 scripts/check_benchmarks.py
 ```
 
+Keep the feedback loop fast without skipping a check:
+
+- While working, test only the packages you changed and those that depend on
+  them. Run the full, race, and benchmark checks once, when the change is
+  complete.
+- Leave out `-count=1`: Go then reuses results for packages whose code and
+  inputs did not change. Use `-count=N` only to look for flaky tests.
+- Independent checks may run together, but run `check_benchmarks.py` alone.
+- Save long output to a file and read that; do not rerun a check to see more.
+
 Use affected-area checks where applicable:
 
 ```sh
 go test -race ./internal/...
 go test -race ./internal/subagent ./internal/agent ./internal/app ./internal/session ./internal/rpc ./pkg/snowsdk
-go test ./internal/agent ./internal/cli ./cmd/snow -count=1
+go test ./internal/agent ./internal/cli ./cmd/snow
 (cd examples/sdk && go test ./... && go run .)
 go build -o build/bin/snow ./cmd/snow
 govulncheck ./...

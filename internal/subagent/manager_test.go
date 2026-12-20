@@ -713,3 +713,48 @@ func TestManagerReservationRollbackAndInterruptReuse(t *testing.T) {
 		t.Fatal(err)
 	}
 }
+
+func TestWaitAgentRaisesShortJoinsAndYieldsToUserInput(t *testing.T) {
+	st := session.NewMemoryStore(session.Options{})
+	root := rootAgent(t, st)
+	defer root.Close()
+	var active, maxActive atomic.Int32
+	m := New(t.Context(), Limits{MaxConcurrentThreads: 1, MaxAgentsPerSession: 2, MaxDepth: 1, TaskTimeout: time.Minute, MinWait: time.Millisecond, DefaultWait: time.Millisecond, MaxWait: time.Hour, DefaultRole: "general", Roles: map[string]Role{"general": {Name: "general"}}})
+	factory := ChildFactoryFunc(func(context.Context, ChildSpec) (ChildRuntime, error) {
+		return &mockChild{delay: 100 * time.Millisecond, active: &active, max: &maxActive}, nil
+	})
+	if err := m.Bind(root, factory, root.Publish, st); err != nil {
+		t.Fatal(err)
+	}
+	defer m.Close(context.Background())
+	if err := m.Ready(t.Context()); err != nil {
+		t.Fatal(err)
+	}
+	for timeout, want := range map[time.Duration]time.Duration{0: minWaitAll, time.Second: minWaitAll, 5 * time.Minute: 5 * time.Minute} {
+		if got := m.waitAllTimeout(timeout); got != want {
+			t.Fatalf("waitAllTimeout(%s) = %s, want %s", timeout, got, want)
+		}
+	}
+	if got := New(t.Context(), Limits{MaxWait: time.Minute}).waitAllTimeout(time.Second); got != time.Minute {
+		t.Fatalf("wait ignored the configured maximum: %s", got)
+	}
+	if _, err := m.Spawn(t.Context(), m.RootCaller(), protocol.SpawnSubagentRequest{Name: "child", Task: "work", ForkTurns: "none"}); err != nil {
+		t.Fatal(err)
+	}
+	pending := make(chan struct{})
+	close(pending)
+	result, err := m.WaitUntilAll(tools.WithPendingInput(t.Context(), pending), m.RootCaller(), time.Minute)
+	if err != nil || result.AllTerminal || result.TimedOut || result.Message != waitInterrupted {
+		t.Fatalf("interrupted join = %+v, err = %v", result, err)
+	}
+	// A one-millisecond request now lasts until the child finishes.
+	for _, tool := range Tools(m, m.RootCaller()) {
+		if tool.Schema().Name != "wait_agent" {
+			continue
+		}
+		out, err := tool.Run(t.Context(), []byte(`{"until":"all","timeout_ms":1}`), nil)
+		if err != nil || out.IsError || !strings.Contains(out.Content[0].Text, `"all_terminal":true`) {
+			t.Fatalf("raised join = %+v, err = %v", out, err)
+		}
+	}
+}

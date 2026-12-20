@@ -144,12 +144,14 @@ type processLogsArgs struct {
 	Cursor    *int64 `json:"cursor,omitzero"`
 	MaxBytes  int    `json:"max_bytes,omitzero"`
 	WaitMS    int    `json:"wait_ms,omitzero"`
+	WaitFor   string `json:"wait_for,omitempty"`
+	Pattern   string `json:"pattern,omitempty"`
 }
 
 func (t *processLogsTool) Schema() tools.ToolSchema {
 	return tools.ToolSchema{
 		Name:        "process_logs",
-		Description: "Read bounded combined stdout/stderr from a managed process. Pass the returned next_cursor to continue without replaying output; optionally wait for output or process exit.",
+		Description: "Read bounded combined stdout/stderr from a managed process. Pass the returned next_cursor to continue without replaying output; optionally wait for output, for matching text, or for the process to finish. Waits return as soon as that happens, so use wait_for instead of sleeping or polling. wait_ended says why a wait stopped, and exit_code is set once the process has exited.",
 		Parameters: json.RawMessage(`{
   "type":"object",
   "additionalProperties":false,
@@ -158,7 +160,9 @@ func (t *processLogsTool) Schema() tools.ToolSchema {
     "process_id":{"type":"string","description":"Opaque managed process ID returned by process_start or process_list."},
     "cursor":{"type":"integer","minimum":0,"description":"Byte cursor returned as next_cursor. If older output was evicted, reading resumes at the earliest retained byte and omitted_bytes reports the gap; omit to start at the earliest retained output."},
     "max_bytes":{"type":"integer","minimum":4,"description":"Maximum output bytes to return, capped by the process manager."},
-    "wait_ms":{"type":"integer","minimum":0,"maximum":30000,"description":"Optionally wait for new output or process exit."}
+    "wait_ms":{"type":"integer","minimum":0,"maximum":600000,"description":"Maximum time to wait. Defaults to 600000 with wait_for and to no wait otherwise; alone, it waits for any new output or process exit."},
+    "wait_for":{"type":"string","enum":["exit","pattern"],"description":"exit waits until the process finishes; pattern waits until output matches pattern or the process finishes. Without cursor, the newest output is returned and omitted_bytes counts what came before it."},
+    "pattern":{"type":"string","maxLength":4096,"description":"RE2 pattern for wait_for=pattern, matched against output from cursor onward."}
   }
 }`),
 	}
@@ -169,7 +173,14 @@ func (t *processLogsTool) Run(ctx context.Context, args json.RawMessage, _ tools
 	if err := jsonv2.Unmarshal(args, &input); err != nil {
 		return tools.ErrorResult(fmt.Errorf("process_logs: invalid arguments: %w", err)), nil
 	}
-	result, err := t.manager.Logs(ctx, managedprocess.LogsRequest{ProcessID: input.ProcessID, Cursor: input.Cursor, MaxBytes: input.MaxBytes, Wait: time.Duration(input.WaitMS) * time.Millisecond})
+	switch {
+	case input.WaitFor != "" && input.WaitFor != "exit" && input.WaitFor != "pattern":
+		return tools.ErrorResult(fmt.Errorf("process_logs: invalid wait_for %q (use exit or pattern)", input.WaitFor)), nil
+	case (input.WaitFor == "pattern") != (input.Pattern != ""):
+		return tools.ErrorResult(errors.New("process_logs: wait_for=pattern and pattern must be used together")), nil
+	}
+	result, err := t.manager.Logs(ctx, managedprocess.LogsRequest{ProcessID: input.ProcessID, Cursor: input.Cursor, MaxBytes: input.MaxBytes,
+		Wait: time.Duration(input.WaitMS) * time.Millisecond, UntilExit: input.WaitFor == "exit", Pattern: input.Pattern, Interrupt: tools.PendingInput(ctx)})
 	if err != nil {
 		return tools.ErrorResult(err), nil
 	}

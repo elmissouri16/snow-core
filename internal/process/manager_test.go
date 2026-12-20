@@ -358,3 +358,58 @@ func TestManagerRebindStopsProcessesClearsInventoryAndEnforcesLimit(t *testing.T
 		t.Fatal(err)
 	}
 }
+
+func TestManagerLogsWaitForExitPatternAndInterrupt(t *testing.T) {
+	manager := testManager(t)
+	start := func(command string) string {
+		t.Helper()
+		state, err := manager.Start(t.Context(), StartRequest{Command: command}, nil)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return state.ProcessID
+	}
+	logs := func(req LogsRequest) LogsResult {
+		t.Helper()
+		result, err := manager.Logs(t.Context(), req)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return result
+	}
+
+	// Early output does not end a wait for exit, which returns the newest bytes.
+	build := start("printf 'first é'; sleep 0.2; printf 'done'; exit 3")
+	if got := logs(LogsRequest{ProcessID: build, UntilExit: true, MaxBytes: 5}); got.WaitEnded != "exited" || got.Output != "done" || got.Omitted != 8 || !got.EOF || got.ExitCode == nil || *got.ExitCode != 3 {
+		t.Fatalf("exit wait = %+v", got)
+	}
+	if got := logs(LogsRequest{ProcessID: build, UntilExit: true, Cursor: new(int64)}); got.Output != "first édone" || got.Omitted != 0 {
+		t.Fatalf("exit wait from cursor = %+v", got)
+	}
+
+	server := start("printf starting; sleep 0.2; printf ready; sleep 30")
+	if got := logs(LogsRequest{ProcessID: server, Pattern: "read[y]"}); got.WaitEnded != "matched" || got.Output != "startingready" {
+		t.Fatalf("pattern wait = %+v", got)
+	}
+	if got := logs(LogsRequest{ProcessID: server, Cursor: new(int64(13)), Pattern: "ready", Wait: 20 * time.Millisecond}); got.WaitEnded != "timeout" || got.Status != "running" {
+		t.Fatalf("already consumed pattern = %+v", got)
+	}
+	if got := logs(LogsRequest{ProcessID: build, Pattern: "never"}); got.WaitEnded != "exited" {
+		t.Fatalf("pattern after exit = %+v", got)
+	}
+
+	for _, req := range []LogsRequest{{UntilExit: true}, {Pattern: "never"}, {Cursor: new(int64(13)), Wait: time.Minute}} {
+		interrupt := make(chan struct{})
+		time.AfterFunc(20*time.Millisecond, func() { close(interrupt) })
+		req.ProcessID, req.Interrupt = server, interrupt
+		if got := logs(req); got.WaitEnded != "user_message" || got.Status != "running" {
+			t.Fatalf("interrupted wait = %+v", got)
+		}
+	}
+	for _, req := range []LogsRequest{{Pattern: "("}, {UntilExit: true, Cursor: new(int64(99))}} {
+		req.ProcessID = server
+		if _, err := manager.Logs(t.Context(), req); err == nil {
+			t.Fatalf("invalid wait %+v succeeded", req)
+		}
+	}
+}

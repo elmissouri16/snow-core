@@ -120,6 +120,10 @@ identity and history. Resuming reopens that child without starting a turn;
 queue a follow-up when you want it to work again. Interrupting a child cancels
 only its current turn.
 
+When the model waits for all subagents, it waits at least two minutes, or up to
+`max_wait_timeout_ms` if that is shorter. The wait ends as soon as they finish or
+you send a message.
+
 All-complete waits include accepted follow-ups, even between turns or while a
 task is waiting for an execution slot. A previous task's terminal status does
 not mean its queued follow-up has finished. Interrupted tasks release their

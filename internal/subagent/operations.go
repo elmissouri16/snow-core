@@ -9,6 +9,7 @@ import (
 	"time"
 
 	"github.com/elmissouri16/snow-core/internal/session"
+	"github.com/elmissouri16/snow-core/internal/tools"
 	"github.com/elmissouri16/snow-core/pkg/protocol"
 )
 
@@ -167,6 +168,24 @@ func (m *Manager) waitResult(caller Caller, message string, timedOut, clamped bo
 	}
 }
 
+// waitInterrupted tells the model why a wait ended with children still active.
+const waitInterrupted = "Wait ended early because the user sent a message."
+
+// minWaitAll is the shortest model-requested wait for all children. Waiting
+// longer costs nothing: the wait ends as soon as they finish or the user writes.
+const minWaitAll = 2 * time.Minute
+
+// waitAllTimeout raises short model-chosen waits, each of which would otherwise
+// cost another model request, while respecting the configured maximum.
+func (m *Manager) waitAllTimeout(timeout time.Duration) time.Duration {
+	m.mu.RLock()
+	defer m.mu.RUnlock()
+	if timeout <= 0 {
+		timeout = m.limits.DefaultWait
+	}
+	return max(timeout, min(minWaitAll, m.limits.MaxWait))
+}
+
 func normalizeWaitTimeout(timeout, minWait, defaultWait, maxWait time.Duration) (time.Duration, bool, error) {
 	clamped := false
 	if timeout <= 0 {
@@ -226,6 +245,8 @@ func (m *Manager) Wait(ctx context.Context, caller Caller, timeout time.Duration
 		return protocol.WaitSubagentsResult{}, ErrClosed
 	case <-timer.C:
 		return m.waitResult(caller, "Wait completed.", true, clamped), nil
+	case <-tools.PendingInput(ctx):
+		return m.waitResult(caller, waitInterrupted, false, clamped), nil
 	case <-ch:
 		m.mu.Lock()
 		m.waitCursor[key] = m.generation
@@ -280,6 +301,8 @@ func (m *Manager) WaitUntilAll(ctx context.Context, caller Caller, timeout time.
 			return protocol.WaitSubagentsResult{}, ErrClosed
 		case <-timer.C:
 			return m.waitResult(caller, "Wait timed out before all agents completed.", true, clamped), nil
+		case <-tools.PendingInput(ctx):
+			return m.waitResult(caller, waitInterrupted, false, clamped), nil
 		case <-ch:
 		}
 	}

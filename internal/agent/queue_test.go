@@ -254,6 +254,57 @@ func TestSteerWaitsForCompleteToolBatch(t *testing.T) {
 	}
 }
 
+func TestSteerEndsWaitingTools(t *testing.T) {
+	// The second call starts with the steer already queued.
+	p := newQueuedProvider([]protocol.StreamEvent{
+		{Type: protocol.EvStreamToolCallDone, ToolCallID: "c1", ToolName: "wait", Arguments: json.RawMessage(`{}`)},
+		{Type: protocol.EvStreamToolCallDone, ToolCallID: "c2", ToolName: "wait", Arguments: json.RawMessage(`{"again":true}`)},
+		{Type: protocol.EvStreamDone, StopReason: protocol.StopToolUse},
+	})
+	waiting := make(chan struct{}, 2)
+	tool := &testTool{name: "wait", schema: protocol.ToolSchema{Name: "wait", Parameters: json.RawMessage(`{}`)}, runFunc: func(ctx context.Context, _ json.RawMessage, _ tools.ToolHost) tools.ToolResult {
+		waiting <- struct{}{}
+		select {
+		case <-tools.PendingInput(ctx):
+			return tools.TextResult("interrupted")
+		case <-ctx.Done():
+			return tools.ErrorResult(ctx.Err())
+		}
+	}}
+	reg := tools.NewRegistry()
+	if err := reg.Register(tool); err != nil {
+		t.Fatal(err)
+	}
+	a, st := setup(t, p, reg, permission.ModeAllow)
+	ctx, cancel := context.WithTimeout(t.Context(), 10*time.Second)
+	defer cancel()
+	done := make(chan error, 1)
+	go func() { done <- a.Prompt(ctx, "initial") }()
+	close(p.release)
+	<-waiting
+	if err := a.FollowUp("later"); err != nil {
+		t.Fatal(err)
+	}
+	select {
+	case <-waiting:
+		t.Fatal("a follow-up ended the wait")
+	case <-time.After(20 * time.Millisecond):
+	}
+	if err := a.Steer("look at this"); err != nil {
+		t.Fatal(err)
+	}
+	if err := <-done; err != nil {
+		t.Fatal(err)
+	}
+	messages, err := st.Messages()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(messages) < 5 || messages[2].Content[0].Text != "interrupted" || messages[3].Content[0].Text != "interrupted" || messages[4].Content[0].Text != "look at this" {
+		t.Fatalf("messages = %+v", messages)
+	}
+}
+
 func TestAbortClearsQueuedInputsAndPublishesEmptySnapshot(t *testing.T) {
 	p := newBlockingProvider()
 	a, _ := setup(t, p, nil, permission.ModeDeny)

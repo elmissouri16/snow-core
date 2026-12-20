@@ -3,6 +3,7 @@ package agent
 import (
 	"errors"
 	"fmt"
+	"slices"
 	"strings"
 	"unicode/utf8"
 
@@ -91,6 +92,10 @@ func (a *Agent) enqueueRootInputBound(kind protocol.QueuedInputKind, text string
 	a.queueSequence++
 	item := protocol.QueuedInput{ID: newID(), Kind: kind, Text: text, Order: a.queueSequence}
 	a.queuedInputs = append(a.queuedInputs, item)
+	if kind == protocol.QueuedInputSteer && a.steerSignal != nil {
+		close(a.steerSignal)
+		a.steerSignal = nil
+	}
 	if target != nil {
 		a.queueControl.revision++
 		a.queueControl.change = protocol.QueueControlChange{Kind: "steer_accepted", ItemID: item.ID}
@@ -129,4 +134,19 @@ func (a *Agent) publishDiscardedRootInputsLocked(cleared protocol.InputQueue) {
 		q.change = protocol.QueueControlChange{Kind: "discarded", ItemID: item.ID}
 		a.publishQueueControlLocked()
 	}
+}
+
+// pendingSteer returns a channel that is closed once steering input is queued.
+func (a *Agent) pendingSteer() <-chan struct{} {
+	a.mu.Lock()
+	defer a.mu.Unlock()
+	if slices.ContainsFunc(a.queuedInputs, func(item protocol.QueuedInput) bool { return item.Kind == protocol.QueuedInputSteer }) {
+		pending := make(chan struct{})
+		close(pending)
+		return pending
+	}
+	if a.steerSignal == nil {
+		a.steerSignal = make(chan struct{})
+	}
+	return a.steerSignal
 }

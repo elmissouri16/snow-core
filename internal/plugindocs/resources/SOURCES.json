@@ -5,7 +5,7 @@
     {
       "source": "docs/configuration.md",
       "resource": "docs/configuration.md",
-      "sha256": "c9dc1a87dd12e15779f8148bc03def16a81215201905b16920cd2078e1de59a5"
+      "sha256": "3228f2b79bd5a043db9adf1f2b870550324d30a7d0df26a6d15b5735aa00ac5c"
     },
     {
       "source": "docs/goals.md",
@@ -65,7 +65,7 @@
     {
       "source": "docs/subagents.md",
       "resource": "docs/subagents.md",
-      "sha256": "9c36f5e29ad69e4c9c90f2c65db66966bfdb51782047c83771ec2c938bf4ca0d"
+      "sha256": "2b64276208771347d935320a1ba42993c0cadc1ec3e527e47494d3a2acd0967d"
     },
     {
       "source": "docs/tool-routing.md",

@@ -24,7 +24,7 @@ const (
 	DefaultLogReadBytes        = 32 << 10
 	DefaultReadinessTimeout    = 30 * time.Second
 	MaxReadinessTimeout        = 120 * time.Second
-	MaxLogWait                 = 30 * time.Second
+	MaxLogWait                 = 10 * time.Minute
 	DefaultStopGrace           = 2 * time.Second
 	MaxStopGrace               = 30 * time.Second
 	DefaultShutdownTimeout     = 10 * time.Second
@@ -74,6 +74,14 @@ type LogsRequest struct {
 	Cursor    *int64
 	MaxBytes  int
 	Wait      time.Duration
+	// UntilExit waits for the process to finish instead of for any output, and
+	// Pattern for retained output at or after Cursor to match. Both wait
+	// MaxLogWait by default, stop at exit, and without a Cursor return the
+	// newest output.
+	UntilExit bool
+	Pattern   string
+	// Interrupt ends any wait early when it closes.
+	Interrupt <-chan struct{}
 }
 
 type LogsResult struct {
@@ -83,6 +91,10 @@ type LogsResult struct {
 	NextCursor int64  `json:"next_cursor"`
 	Omitted    int64  `json:"omitted_bytes,omitzero"`
 	EOF        bool   `json:"eof"`
+	ExitCode   *int   `json:"exit_code,omitzero"`
+	// WaitEnded reports why a wait ended: exited, matched, timeout, or
+	// user_message.
+	WaitEnded string `json:"wait_ended,omitempty"`
 }
 
 type Manager struct {
@@ -371,7 +383,21 @@ func (m *Manager) Logs(ctx context.Context, req LogsRequest) (LogsResult, error)
 	if wait > MaxLogWait {
 		wait = MaxLogWait
 	}
+	cursor, ended := req.Cursor, ""
+	if req.UntilExit || req.Pattern != "" {
+		if wait == 0 {
+			wait = MaxLogWait
+		}
+		if ended, err = record.await(ctx, req, wait); err != nil {
+			return LogsResult{}, err
+		}
+		if cursor == nil {
+			cursor = new(record.output.newest(maxBytes))
+		}
+		wait = 0
+	}
 	deadline := time.NewTimer(wait)
+	defer deadline.Stop()
 	if wait == 0 {
 		if !deadline.Stop() {
 			<-deadline.C
@@ -380,18 +406,24 @@ func (m *Manager) Logs(ctx context.Context, req LogsRequest) (LogsResult, error)
 	for {
 		state := record.state()
 		terminal := state.Status != "running"
-		read, err := record.output.read(req.Cursor, maxBytes, terminal)
+		read, err := record.output.read(cursor, maxBytes, terminal)
 		if err != nil {
 			return LogsResult{}, err
 		}
 		if read.hasOutput || terminal || wait == 0 {
-			return LogsResult{ProcessID: record.id, Status: state.Status, Output: sanitizeUTF8(read.data, maxBytes), NextCursor: read.next, Omitted: read.omitted, EOF: terminal && read.next == read.end}, nil
+			omitted := read.omitted
+			if req.Cursor == nil && cursor != nil {
+				omitted = *cursor
+			}
+			return LogsResult{ProcessID: record.id, Status: state.Status, Output: sanitizeUTF8(read.data, maxBytes), NextCursor: read.next, Omitted: omitted, EOF: terminal && read.next == read.end, ExitCode: state.ExitCode, WaitEnded: ended}, nil
 		}
 		select {
 		case <-ctx.Done():
 			return LogsResult{}, ctx.Err()
 		case <-record.done:
 		case <-read.notify:
+		case <-req.Interrupt:
+			wait, ended = 0, waitEndedUserMessage
 		case <-deadline.C:
 			wait = 0
 		}

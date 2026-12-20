@@ -226,7 +226,9 @@ type Agent struct {
 	queuedInputs   []protocol.QueuedInput
 	queueSequence  uint64
 	queueAccepting bool
-	queueControl   queueControlState
+	// steerSignal, when a tool is watching it, closes on the next steering input.
+	steerSignal  chan struct{}
+	queueControl queueControlState
 	// activeSkills are re-appended to the system instructions on every provider
 	// request so manual compaction cannot silently discard activated guidance.
 	activeSkills       map[string]string

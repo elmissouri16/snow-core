@@ -22,6 +22,11 @@ also include the generated GitHub comparison for the tagged commit.
   provider's model list when it saved one in the last 7 days: it starts with
   that list and updates it in the background. Snow still waits when the saved
   list does not contain your selected model and thinking level.
+- Snow waits for results instead of guessing how long they take.
+  `process_logs` can wait up to 10 minutes for a command to finish or for a
+  chosen text to appear, and the model is told to use that instead of `sleep`.
+  Waiting for all subagents lasts at least 2 minutes unless they finish sooner.
+  Sending a message ends either wait at once, so Snow reads it right away.
 
 ### Fixed
 

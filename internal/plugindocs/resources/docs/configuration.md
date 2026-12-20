@@ -415,7 +415,7 @@ processes have no wall-clock deadline: they run until natural exit,
 `process_stop`, a session switch, or normal app shutdown. Session switching
 stops and clears the active managed-process inventory.
 `process_logs.max_bytes` remains capped
-by `tool_output_bytes`; log waits, readiness checks, stop grace, and shutdown
+by `tool_output_bytes`; log waits (10 minutes), readiness checks, stop grace, and shutdown
 also have fixed runtime bounds.
 
 ## Providers

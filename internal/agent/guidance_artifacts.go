@@ -555,6 +555,7 @@ func (a *Agent) runTool(ctx context.Context, tool tools.Tool, rawArgs json.RawMe
 		host = &progressHost{ToolHost: host, agent: a, callID: callID, name: name}
 	}
 	ctx = permission.WithOrigin(ctx, permission.Origin{ToolCallID: callID, Agent: a.opts.Identity.Clone()})
+	ctx = tools.WithPendingInput(ctx, a.pendingSteer())
 	res, err := tool.Run(ctx, rawArgs, host)
 	if err != nil {
 		return tools.ErrorResult(err)

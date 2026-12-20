@@ -711,7 +711,7 @@ tool-call round trips through the real agent loop.
 | `bash` | Run a foreground shell command in cwd | exec | POSIX `sh`; timeout, process-group cleanup, pipe-drain bounds, combined output cap |
 | `process_start` | Start an app-owned background shell process | exec | Opaque handle; process group; bounded output tail; log-first readiness, with optional loopback TCP/HTTP only when network evidence is required |
 | `process_status` | Read one managed process state | read | Runtime/session-scoped metadata; no command, environment, or PID exposure |
-| `process_logs` | Read combined managed-process output | read | Absolute retry-safe cursor, rollover count, UTF-8 sanitation, bounded optional wait |
+| `process_logs` | Read combined managed-process output | read | Absolute retry-safe cursor, rollover count, UTF-8 sanitation, waits up to 10 minutes for output, a pattern, or exit; user steering ends a wait |
 | `process_stop` | Terminate and reap a managed process group | exec | Graceful group signal then bounded kill escalation; idempotent terminal stop |
 | `process_list` | List safe active-session process metadata | read | Running-first bounded inventory; excludes commands, environment, PIDs, and logs |
 | `grep` | Search text files with RE2 and line numbers | read | Pure Go; glob filter, case option, match/output caps |
@@ -1505,7 +1505,13 @@ identity. Spawn, follow-up, and resume use `permission.RiskDelegate`; remaining
 controls use read risk. `wait_agent`
 supports the original next-activity barrier and an `until=all` descendant join
 with aggregate running/queued/terminal counts; SDK and RPC expose the same
-bounded join.
+bounded join. The model-facing join waits at least two minutes, capped by
+`max_wait_timeout_ms`, because it returns as soon as the children finish.
+
+Steering is delivered only after the current tool batch. The agent therefore
+gives every tool call a `tools.PendingInput` channel that closes when steering is
+queued; `wait_agent` and `process_logs` return early on it. Tools that do work
+ignore it, so steering never cuts a command short.
 
 The feature defaults off. Child concurrency is configurable and defaults to
 four simultaneously running children (bounded up to 256); the root does not
@@ -1895,7 +1901,7 @@ python3 -m unittest discover -s scripts/tests -p 'test_*.py' -v
 python3 scripts/check_benchmarks.py
 go test -race ./internal/...
 go test -race ./internal/subagent ./internal/agent ./internal/app ./internal/session ./internal/rpc ./pkg/snowsdk
-go test ./internal/agent ./internal/cli ./cmd/snow -count=1
+go test ./internal/agent ./internal/cli ./cmd/snow
 (cd examples/sdk && go test ./... && go run .)
 go build -o build/bin/snow ./cmd/snow
 govulncheck ./...

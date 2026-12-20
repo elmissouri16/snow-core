@@ -140,7 +140,7 @@ Run from the repository root:
 ```sh
 go test ./...
 go vet ./...
-go test ./internal/cli ./internal/agent -count=1
+go test ./internal/cli ./internal/agent
 go run ./cmd/sync-textarea -check -source "$(go list -m -f '{{.Dir}}' charm.land/bubbles/v2)"
 python3 -m unittest discover -s scripts/tests -p 'test_*.py' -v
 python3 scripts/check_benchmarks.py
