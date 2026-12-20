@@ -344,7 +344,7 @@ func New(ctx context.Context, opts Options) (result *App, retErr error) {
 	// ad-hoc subagent catalogs are loaded on demand through liveRuntimeSelection.
 	modelCatalog := make(map[string][]protocol.Model, len(providers))
 	modelCatalogErrors := make(map[string]error, len(providers))
-	activeModels, activeListErr := providers[providerID].ListModels(ctx)
+	activeModels, savedCatalog, activeListErr := startupModels(ctx, prov, cfg.DefaultModel, thinking)
 	modelCatalog[providerID] = normalizeProviderModels(providerID, activeModels)
 	modelCatalogErrors[providerID] = activeListErr
 	models := modelCatalog[providerID]
@@ -480,6 +480,9 @@ func New(ctx context.Context, opts Options) (result *App, retErr error) {
 		provider: providerID, model: model, providers: runtimeProviders, catalogs: runtimeCatalogs,
 		catalogErrors: runtimeCatalogErrors, catalogLoads: make(map[string]*catalogLoad),
 		catalogGeneration: make(map[string]uint64),
+	}
+	if savedCatalog {
+		runtimeSelection.savedCatalog = providerID
 	}
 
 	// Host (path roots + progress bridge).
@@ -967,6 +970,7 @@ func New(ctx context.Context, opts Options) (result *App, retErr error) {
 	extensionApp = a
 	pluginHooks.app = a
 	a.bindExtensions(startup.globalDir)
+	a.stopCatalogRefresh = runtimeSelection.refreshSavedCatalog()
 	committed = true
 	guardCommitted = true
 	return a, nil

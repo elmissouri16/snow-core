@@ -9,6 +9,7 @@ import (
 	"context"
 	"encoding/json"
 	"io"
+	"math"
 	"net/http"
 	"os"
 	"path/filepath"
@@ -17,6 +18,7 @@ import (
 	"time"
 
 	"github.com/elmissouri16/snow-core/internal/auth"
+	providerpkg "github.com/elmissouri16/snow-core/internal/provider"
 	"github.com/elmissouri16/snow-core/internal/provider/modelsdev"
 	"github.com/elmissouri16/snow-core/pkg/protocol"
 )
@@ -89,26 +91,39 @@ func cloneModels(models []protocol.Model) []protocol.Model {
 	return out
 }
 
-func (p *Provider) loadCatalogCache(now time.Time) ([]protocol.Model, bool) {
+// loadCatalogCache returns the saved catalog and its age.
+func (p *Provider) loadCatalogCache(now time.Time) ([]protocol.Model, time.Duration) {
 	if p.cacheRoot == "" {
-		return nil, false
+		return nil, 0
 	}
 	path := filepath.Join(p.cacheRoot, "catalog.json")
 	info, err := os.Stat(path)
 	if err != nil || info.Size() > catalogCacheMaxBytes || !info.Mode().IsRegular() {
-		return nil, false
+		return nil, 0
 	}
 	data, err := os.ReadFile(path)
 	if err != nil {
-		return nil, false
+		return nil, 0
 	}
 	var cached catalogCacheFile
 	if json.Unmarshal(data, &cached) != nil || cached.Version != catalogCacheVersion || cached.BaseURL != p.baseURL || cached.CatalogURL != p.catalogURL || len(cached.Models) == 0 {
-		return nil, false
+		return nil, 0
 	}
 	fetched := time.UnixMilli(cached.FetchedAt)
-	fresh := !fetched.After(now.Add(time.Minute)) && now.Sub(fetched) <= catalogCacheFreshness
-	return cloneModels(cached.Models), fresh
+	if fetched.After(now.Add(time.Minute)) {
+		// An implausible timestamp leaves only an outage fallback.
+		return cloneModels(cached.Models), math.MaxInt64
+	}
+	return cloneModels(cached.Models), now.Sub(fetched)
+}
+
+// SavedModels implements provider.SavedCatalogTransport.
+func (p *Provider) SavedModels(auth.Credential) []protocol.Model {
+	models, age := p.loadCatalogCache(time.Now())
+	if age <= catalogCacheFreshness || age > providerpkg.SavedCatalogMaxAge {
+		return nil
+	}
+	return models
 }
 
 func (p *Provider) saveCatalogCache(models []protocol.Model, now time.Time) {
@@ -163,9 +178,9 @@ func (p *Provider) listModels(ctx context.Context, credential auth.Credential) (
 	}
 	static := p.staticCatalog()
 	fallback := static
-	if cached, fresh := p.loadCatalogCache(now); len(cached) > 0 {
+	if cached, age := p.loadCatalogCache(now); len(cached) > 0 {
 		fallback = cached
-		if fresh {
+		if age <= catalogCacheFreshness {
 			p.cachedModels, p.cachedAt = cloneModels(cached), now
 			return cached, nil
 		}

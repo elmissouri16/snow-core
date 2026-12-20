@@ -120,6 +120,21 @@ func (p *Provider) ListModelsWithCredential(ctx context.Context, credential auth
 	return p.listModelsCredential(ctx, credential, false)
 }
 
+// SavedModels implements provider.SavedCatalogTransport. The snapshot keeps its
+// original, already passed deadline, so the next ListModels revalidates it.
+func (p *Provider) SavedModels(credential auth.Credential) []protocol.Model {
+	status, err := CheckAuth(credential)
+	if err != nil {
+		return nil
+	}
+	cache, ok := p.loadCatalogCache(status.AccountID)
+	age := p.now().Sub(cache.FetchedAt)
+	if !ok || age < catalogFreshness || age > providerpkg.SavedCatalogMaxAge {
+		return nil
+	}
+	return p.acceptRecords(cache.Models, cache.FetchedAt.Add(catalogFreshness))
+}
+
 func (p *Provider) RefreshModelsWithCredential(ctx context.Context, credential auth.Credential) ([]protocol.Model, error) {
 	return p.listModelsCredential(ctx, credential, true)
 }

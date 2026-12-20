@@ -92,6 +92,7 @@ type App struct {
 	permissionOverride   bool
 	modelCatalog         map[string][]protocol.Model
 	runtimeSelection     *liveRuntimeSelection
+	stopCatalogRefresh   func()
 	cwd                  string
 	userInput            *userinput.Broker
 	toolGuard            *builtin.PathGuard
@@ -121,6 +122,9 @@ type liveRuntimeSelection struct {
 	catalogLoads      map[string]*catalogLoad
 	catalogGeneration map[string]uint64
 	catalogRevisions  map[string]uint64
+	// savedCatalog names the provider that started from an expired saved
+	// catalog. Lookups that need its catalog wait for the refresh.
+	savedCatalog string
 }
 
 type catalogLoad struct {

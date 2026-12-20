@@ -612,6 +612,9 @@ func mergeMCPDeclarations(global, project map[string]publicmcp.ServerSpec, expli
 // Close releases plugin and router resources before the session store.
 func (a *App) Close() error {
 	var errs []error
+	if a.stopCatalogRefresh != nil {
+		a.stopCatalogRefresh()
+	}
 	if a.extensions != nil {
 		a.extensions.mu.Lock()
 		a.extensions.cancel()

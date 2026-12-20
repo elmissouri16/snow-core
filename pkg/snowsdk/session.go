@@ -599,10 +599,7 @@ func (s *Session) Models() []protocol.Model {
 	if err != nil {
 		return nil
 	}
-	models := make([]protocol.Model, len(a.Models))
-	for i, model := range a.Models {
-		models[i] = model.Clone()
-	}
+	_, _, models := a.ActiveModelsSnapshot()
 	return models
 }
 

@@ -73,7 +73,9 @@ This login is separate from OpenAI API-key authentication. Run
 
 The model picker uses your account's live Codex catalog, including GPT-6 Astra
 when available to that account. Opening `/model` refreshes catalogs older than
-15 minutes; **Ctrl+R** forces a refresh. If an announced model is missing,
+15 minutes; **Ctrl+R** forces a refresh. Starting Snow does not wait for an
+older list: if one saved in the last 7 days contains your selected model and
+thinking level, Snow uses it and refreshes it in the background. If an announced model is missing,
 update Snow as well: OpenAI can gate catalog entries by client compatibility
 version.
 

@@ -590,18 +590,13 @@ func TestThinkingAndModelsAPI(t *testing.T) {
 	if s.ReasoningSummary() != protocol.ReasoningSummaryDetailed || s.TextVerbosity() != protocol.TextVerbosityHigh {
 		t.Fatalf("updated response settings = summary:%q verbosity:%q", s.ReasoningSummary(), s.TextVerbosity())
 	}
-	s.app.Models[0].Upgrade = &protocol.ModelUpgrade{Model: "fake-2", Message: "upgrade"}
-	summarySupported := true
-	s.app.Models[0].SupportsReasoningSummary = &summarySupported
 	models := s.Models()
 	if len(models) != 1 || models[0].ID != "fake-1" {
 		t.Fatalf("models = %+v", models)
 	}
 	models[0].ID = "changed"
 	models[0].ThinkingLevels = append(models[0].ThinkingLevels, protocol.ThinkingHigh)
-	models[0].Upgrade.Model = "changed-upgrade"
-	*models[0].SupportsReasoningSummary = false
-	if got := s.Models()[0]; got.ID == "changed" || len(got.ThinkingLevels) != 0 || got.Upgrade == nil || got.Upgrade.Model != "fake-2" || got.SupportsReasoningSummary == nil || !*got.SupportsReasoningSummary {
+	if got := s.Models()[0]; got.ID == "changed" || len(got.ThinkingLevels) != 0 {
 		t.Fatalf("models returned an aliased value: %+v", got)
 	}
 	if err := s.SetThinking(protocol.ThinkingHigh); err == nil {

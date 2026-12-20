@@ -101,7 +101,7 @@ func (s *liveRuntimeSelection) ensureCatalog(ctx context.Context, providerID str
 			return nil, fmt.Errorf("app: provider %q is unavailable", providerID)
 		}
 		revision := modelCatalogRevision(p)
-		if !force {
+		if !force && s.savedCatalog != providerID {
 			if models, loaded := s.catalogs[providerID]; loaded {
 				expiring, ok := p.(interface{ ModelCatalogStale() bool })
 				if (!ok || !expiring.ModelCatalogStale()) && s.catalogRevisions[providerID] == revision {
@@ -176,6 +176,9 @@ func (s *liveRuntimeSelection) ensureCatalog(ctx context.Context, providerID str
 			return nil, err
 		}
 		s.catalogs[providerID] = cloneModels(models)
+		if s.savedCatalog == providerID {
+			s.savedCatalog = ""
+		}
 		if s.catalogRevisions == nil {
 			s.catalogRevisions = make(map[string]uint64)
 		}

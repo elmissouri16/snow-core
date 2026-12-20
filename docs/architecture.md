@@ -684,6 +684,15 @@ failed refreshes retain only a same-account compatible cache with a one-minute
 picker retry interval. `/model` reloads expired snapshots and Ctrl+R forces a
 refresh without changing the active selection.
 
+Startup does not wait for an expired ChatGPT or OpenCode Go catalog.
+`Authenticated.StartupModels` accepts a disk cache up to 7 days old
+(`provider.SavedCatalogMaxAge`) when it contains the configured model with the
+configured thinking level; every other case waits for discovery, so old evidence
+never rejects a model or repairs saved settings. `app.New` then refreshes that
+catalog once in the background. Until it finishes, catalog lookups join the same
+load, and the active selection keeps the metadata it started with. `App.Close`
+cancels the refresh.
+
 ### Fake
 
 `internal/provider/fake` is a deterministic scripted provider for tests,

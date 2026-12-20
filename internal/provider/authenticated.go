@@ -3,6 +3,7 @@ package provider
 import (
 	"context"
 	"errors"
+	"time"
 
 	"github.com/elmissouri16/snow-core/internal/auth"
 	"github.com/elmissouri16/snow-core/pkg/protocol"
@@ -50,10 +51,45 @@ func (p *Authenticated) ListModels(ctx context.Context) ([]protocol.Model, error
 	if err != nil || !available {
 		return nil, err
 	}
+	return p.listModelsWithCredential(ctx, credential)
+}
+
+func (p *Authenticated) listModelsWithCredential(ctx context.Context, credential auth.Credential) ([]protocol.Model, error) {
 	if catalog, ok := p.transport.(CredentialCatalogTransport); ok {
 		return catalog.ListModelsWithCredential(ctx, credential)
 	}
 	return p.transport.ListModels(ctx)
+}
+
+// SavedCatalogMaxAge bounds how old a saved model list may be and still start a
+// session before a fresh one arrives.
+const SavedCatalogMaxAge = 7 * 24 * time.Hour
+
+// SavedCatalogTransport exposes an expired but recent on-disk catalog without
+// network I/O. It returns nil when there is none or when ListModels would
+// itself answer from a fresh one.
+type SavedCatalogTransport interface {
+	SavedModels(auth.Credential) []protocol.Model
+}
+
+// StartupModels is ListModels for startup. When the catalog has expired but the
+// saved one satisfies usable, it returns that list with saved set instead of
+// waiting for the network; the caller must then refresh it.
+func (p *Authenticated) StartupModels(ctx context.Context, usable func([]protocol.Model) bool) (models []protocol.Model, saved bool, err error) {
+	if ctx == nil {
+		ctx = context.Background()
+	}
+	credential, available, err := p.catalogCredential(ctx)
+	if err != nil || !available {
+		return nil, false, err
+	}
+	if source, ok := p.transport.(SavedCatalogTransport); ok {
+		if models := source.SavedModels(credential); usable(models) {
+			return models, true, nil
+		}
+	}
+	models, err = p.listModelsWithCredential(ctx, credential)
+	return models, false, err
 }
 
 // catalogCredential keeps required-auth provider inventories hidden until a

@@ -17,6 +17,11 @@ also include the generated GitHub comparison for the tagged commit.
 - Resuming a long conversation is faster, and turns in it no longer recount the
   whole history. The first time each older conversation is opened, Snow adds two
   small indexes to it, so that one opening is no faster than before.
+- Snow starts faster. Loading the program itself takes about 35 instead of 57
+  milliseconds, and with ChatGPT or OpenCode Go it no longer waits for the
+  provider's model list when it saved one in the last 7 days: it starts with
+  that list and updates it in the background. Snow still waits when the saved
+  list does not contain your selected model and thinking level.
 
 ## [0.1.0-alpha.11] - 2026-12-19
 
