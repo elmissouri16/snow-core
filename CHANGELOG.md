@@ -5,6 +5,16 @@ also include the generated GitHub comparison for the tagged commit.
 
 ## [Unreleased]
 
+## [0.1.0-alpha.12] - 2026-12-20
+
+This alpha fixes OpenCode Go's model list and makes Snow quicker to start,
+resume, and wait for long commands. If you use OpenCode Go, upgrade: earlier
+versions can no longer read its current list, so new models are missing and a
+new installation cannot turn on thinking.
+
+There is nothing to do before upgrading. It remains an alpha: APIs,
+configuration, and stored formats may still change.
+
 ### Added
 
 - The `/resume` and `/sessions` panel shows when each conversation was last
