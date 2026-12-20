@@ -57,6 +57,30 @@ func TestListModelsRemoteMetadata(t *testing.T) {
 	}
 }
 
+func TestListModelsReadsCapabilityObjects(t *testing.T) {
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		_, _ = fmt.Fprint(w, `{"data":[
+			{"id":"new","type":"chat","capabilities":{"tools":{"supported":true},"reasoning":{"supported":true,"effort":["low","high"]},"cache":{"implicit":true}}},
+			{"id":"no-tools","type":"chat","capabilities":{"tools":{"supported":false},"reasoning":{"supported":false}}},
+			{"id":"old","capabilities":{"tools":false,"reasoning":true,"reasoning_efforts":["max"]}},
+			{"id":"unknown","capabilities":{"tools":"yes","reasoning":["high"]}},
+			{"id":"vectors","type":"embedding","capabilities":{"tools":{"supported":false}}}
+		]}`)
+	}))
+	defer srv.Close()
+	models, err := mustNew(t, srv.URL, "key").ListModels(t.Context())
+	if err != nil {
+		t.Fatal(err)
+	}
+	var got []string
+	for _, model := range models {
+		got = append(got, fmt.Sprint(model.ID, " ", model.SupportsTools, " ", model.SupportedThinkingLevels()))
+	}
+	if want := "new true [off low high]|no-tools false [off]|old false [off max]|unknown true [off]"; strings.Join(got, "|") != want {
+		t.Fatalf("models = %s, want %s", strings.Join(got, "|"), want)
+	}
+}
+
 func TestListModelsEnrichesAvailabilityFromOpenCodeCatalog(t *testing.T) {
 	catalogAuthorization := make(chan string, 1)
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {

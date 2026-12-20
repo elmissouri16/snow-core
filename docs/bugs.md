@@ -1,5 +1,15 @@
 # Known bugs
 
+## BUG-282: OpenCode Go models disappear or lose their thinking levels
+
+- **Status:** Resolved — verified against the live model list.
+- **Severity:** High
+- **Surface:** OpenCode Go model discovery (`internal/provider/opencodego/catalog.go`).
+- **Evidence:** The gateway now sends `capabilities.tools` and `capabilities.reasoning` as objects instead of booleans. Decoding failed for the whole response, so Snow silently kept its old saved list, or without one its small built-in list, where `deepseek-v4.1-flash` supports only thinking `off`.
+- **Impact:** New models never appeared, a new installation could not use thinking, and every launch downloaded the list again because it was never saved.
+- **Resolution:** Both shapes are accepted, and an unexpected shape affects only that flag. Embedding and decision models, which cannot run a turn, are left out.
+- **Verification:** `TestListModelsReadsCapabilityObjects`, and a live launch that saves the current list.
+
 ## BUG-281: The terminal drops HTML-like text from finished answers
 
 - **Status:** Resolved — verified by rendering the reported text.

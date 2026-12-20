@@ -23,6 +23,11 @@ also include the generated GitHub comparison for the tagged commit.
   that list and updates it in the background. Snow still waits when the saved
   list does not contain your selected model and thinking level.
 
+### Fixed
+
+- OpenCode Go's current model list loads again, with each model's thinking
+  levels. A change in its format made Snow keep an old or built-in list.
+
 ## [0.1.0-alpha.11] - 2026-12-19
 
 This alpha makes Snow feel faster and runs it in more places. Answers are

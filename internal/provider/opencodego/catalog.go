@@ -33,6 +33,7 @@ type openAIModelCatalog struct {
 
 type openAIModelRecord struct {
 	ID                        string                 `json:"id"`
+	Type                      string                 `json:"type"`
 	Name                      string                 `json:"name"`
 	DisplayName               string                 `json:"display_name"`
 	ContextWindow             int                    `json:"context_window"`
@@ -67,6 +68,40 @@ type modelCapabilities struct {
 	ThinkingLevels          []string `json:"thinking_levels"`
 	ReasoningEfforts        []string `json:"reasoning_efforts"`
 	SupportedThinkingLevel  []string `json:"supported_thinking_levels"`
+}
+
+// UnmarshalJSON accepts tools and reasoning both as booleans and as the
+// gateway's newer {"supported":...,"effort":[...]} objects. One unexpected
+// shape must not discard the whole catalog, so it only leaves that flag unknown.
+func (c *modelCapabilities) UnmarshalJSON(data []byte) error {
+	type plain modelCapabilities
+	record := struct {
+		*plain
+		Tools     json.RawMessage `json:"tools"`
+		Reasoning json.RawMessage `json:"reasoning"`
+	}{plain: (*plain)(c)}
+	if err := json.Unmarshal(data, &record); err != nil {
+		return err
+	}
+	c.Tools, _ = capabilityFlag(record.Tools)
+	var efforts []string
+	c.Reasoning, efforts = capabilityFlag(record.Reasoning)
+	c.ReasoningEfforts = append(c.ReasoningEfforts, efforts...)
+	return nil
+}
+
+func capabilityFlag(data json.RawMessage) (supported *bool, efforts []string) {
+	if len(data) == 0 || json.Unmarshal(data, &supported) == nil {
+		return supported, nil
+	}
+	var object struct {
+		Supported *bool    `json:"supported"`
+		Effort    []string `json:"effort"`
+	}
+	if json.Unmarshal(data, &object) != nil {
+		return nil, nil
+	}
+	return object.Supported, object.Effort
 }
 
 type modelArchitecture struct {
@@ -288,6 +323,9 @@ func enrichModelRecord(record openAIModelRecord, details modelsdev.Model) openAI
 func normalizeModelRecord(record openAIModelRecord) (protocol.Model, bool) {
 	if strings.TrimSpace(record.ID) == "" {
 		return protocol.Model{}, false
+	}
+	if record.Type != "" && record.Type != "chat" {
+		return protocol.Model{}, false // embedding and decision models cannot run a turn
 	}
 	name := strings.TrimSpace(record.Name)
 	if name == "" {
