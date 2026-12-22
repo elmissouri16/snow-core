@@ -416,7 +416,7 @@ func TestAggregateToolHistoryCountsMultimodalToolResults(t *testing.T) {
 func TestAggregateToolHistoryMeasuresPrunedProjection(t *testing.T) {
 	a, _ := setup(t, &scriptedProvider{}, nil, permission.ModeDeny)
 	a.model.ContextWindow = 10000
-	a.opts.Compaction = CompactionOptions{RetainTokens: 1, MinRetainedTurns: 2, ToolHistoryBudgetPercent: 20, HistoricalToolResultThreshold: 8 << 10}
+	a.opts.Compaction = CompactionOptions{RetainTokens: 1, MinRetainedTurns: 2, ToolHistoryBudgetPercent: 50, HistoricalToolResultThreshold: 8 << 10}
 	call := protocol.NewAssistantMessage("old-call", "old-user", "scripted", "m1", []protocol.ContentBlock{{Type: protocol.BlockToolCall, ToolCallID: "old", Name: "read", Arguments: json.RawMessage(`{}`)}}, protocol.StopToolUse, nil)
 	messages := []protocol.Message{
 		protocol.NewUserMessage("old-user", "", "old"), call,

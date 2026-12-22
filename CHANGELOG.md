@@ -10,6 +10,15 @@ also include the generated GitHub comparison for the tagged commit.
 - A connection that drops during an answer is retried instead of ending the turn
   with `SSE line exceeds limit or is unreadable`. This affected OpenCode Go,
   OpenCode Zen, and OpenAI-compatible providers, and sometimes ChatGPT.
+- The model reads new tool results up to the inline limit (16 KiB by default).
+  Results over 8 KiB were cut to about 5 KiB before it saw them.
+
+### Changed
+
+- Older tool results are no longer shortened in later requests, which kept
+  breaking the provider's prompt cache. Only compaction replaces them.
+- `tool_history_budget_percent` now defaults to `50` instead of `20`. A config
+  file that already sets it keeps its value.
 
 ## [0.1.0-alpha.12] - 2026-12-20
 

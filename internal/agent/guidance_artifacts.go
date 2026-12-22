@@ -910,43 +910,6 @@ func (a *Agent) saveCompactedToolTranscript(ctx context.Context, messages []prot
 	return ref.ID, nil
 }
 
-func (a *Agent) pruneHistoricalToolResults(ctx context.Context, messages []protocol.Message) []protocol.Message {
-	return a.pruneHistoricalToolResultsProjection(ctx, messages, false)
-}
-
-func (a *Agent) pruneHistoricalToolResultsOwned(ctx context.Context, messages []protocol.Message) []protocol.Message {
-	return a.pruneHistoricalToolResultsProjection(ctx, messages, true)
-}
-
-func (a *Agent) pruneHistoricalToolResultsProjection(ctx context.Context, messages []protocol.Message, owned bool) []protocol.Message {
-	threshold := a.opts.Compaction.HistoricalToolResultThreshold
-	if threshold <= 0 {
-		threshold = compact.HistoricalToolResultThreshold
-	}
-	// Session context is already an owned defensive projection. Avoid cloning
-	// every message and mutable block payload when there is nothing to shorten.
-	if !compact.NeedsHistoricalToolResultPruning(messages, threshold) {
-		return messages
-	}
-	resolver := func(message protocol.Message, text string) string {
-		if a.opts.Artifacts == nil || message.ToolName == "artifact_read" || message.ToolName == "artifact_grep" {
-			return ""
-		}
-		a.mu.RLock()
-		sessionID := ""
-		if a.opts.Session != nil {
-			sessionID = a.opts.Session.ID()
-		}
-		a.mu.RUnlock()
-		key := message.ToolName + "\x00" + message.ToolCallID + "\x00" + message.ID
-		return a.saveHistoricalToolArtifact(ctx, sessionID, key, text, message.ID != "")
-	}
-	if owned {
-		return compact.PruneHistoricalToolResultsOwnedWithRefs(messages, threshold, compact.HistoricalToolResultHead, compact.HistoricalToolResultTail, resolver)
-	}
-	return compact.PruneHistoricalToolResultsWithRefs(messages, threshold, compact.HistoricalToolResultHead, compact.HistoricalToolResultTail, resolver)
-}
-
 // providerMessages removes surface-only transcript metadata before crossing a
 // provider boundary. In particular, ToolDisplay may contain a private edit diff
 // that is intentionally visible to the local UI but absent from model context.

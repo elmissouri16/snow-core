@@ -11,8 +11,8 @@ func TestCompactionAutoThresholdDefaultsDisablesAndValidates(t *testing.T) {
 	if cfg.Compaction.AutoThresholdPercent != 80 {
 		t.Fatalf("default threshold=%d, want 80", cfg.Compaction.AutoThresholdPercent)
 	}
-	if cfg.Compaction.ToolHistoryBudgetPercent != 20 {
-		t.Fatalf("default tool history budget=%d, want 20", cfg.Compaction.ToolHistoryBudgetPercent)
+	if cfg.Compaction.ToolHistoryBudgetPercent != 50 {
+		t.Fatalf("default tool history budget=%d, want 50", cfg.Compaction.ToolHistoryBudgetPercent)
 	}
 	path := filepath.Join(t.TempDir(), "config.json")
 	if err := os.WriteFile(path, []byte(`{"compaction":{"goal_auto_threshold_percent":0}}`), 0o600); err != nil {

@@ -92,14 +92,9 @@ func (a *Agent) toolHistoryCompactionDue(messages []protocol.Message) bool {
 	if stopped {
 		return false
 	}
-	threshold := a.opts.Compaction.HistoricalToolResultThreshold
-	if threshold <= 0 {
-		threshold = compact.HistoricalToolResultThreshold
-	}
-	projected := messages
-	if compact.NeedsHistoricalToolResultPruning(messages, threshold) {
-		projected = compact.PruneHistoricalToolResults(messages, threshold, compact.HistoricalToolResultHead, compact.HistoricalToolResultTail)
-	}
+	// Plan over what requests actually send. A shallow copy is enough.
+	projected := slices.Clone(messages)
+	a.capToolResults(projected, nil)
 	plan := compact.PlannerWithOptions(projected, a.compactionPlannerOptions(model, projected))
 	if len(plan.CompactionCandidates) == 0 {
 		return false

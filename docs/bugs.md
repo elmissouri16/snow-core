@@ -1,5 +1,15 @@
 # Known bugs
 
+## BUG-284: New tool results are cut to about 5 KiB before the model reads them
+
+- **Status:** Resolved — verified with a regression test.
+- **Severity:** High
+- **Surface:** Request tool-result pruning (`internal/agent/tool_result_projection.go`).
+- **Evidence:** Every provider request pruned all plain-text tool results over 8 KiB, including the batch that had just finished. Results of 9,000, 15,000, and 100,000 bytes all reached the model as about 5,150 bytes without their middle. For a spilled result, the second cut also removed the reference to the full saved result.
+- **Impact:** The model could not see the middle of a moderately large file or command output when it asked for it, and likely spent extra turns reading again.
+- **Resolution:** Requests cap every result at the inline limit and never shorten it later. Compaction summarizer input is still pruned and keeps the full-result reference. The tool-history compaction check measures the request projection.
+- **Verification:** `TestRequestPruningLeavesSentResultsUnchanged`.
+
 ## BUG-283: A dropped connection ends the turn instead of being retried
 
 - **Status:** Resolved — verified by simulating connection resets.

@@ -316,7 +316,7 @@ A representative configuration:
     "fallback": "local",
     "guidance": "",
     "auto_threshold_percent": 80,
-    "tool_history_budget_percent": 20,
+    "tool_history_budget_percent": 50,
     "tool_result_inline_bytes": 16384,
     "artifact_max_bytes": 4194304,
     "historical_tool_result_threshold_bytes": 8192
@@ -594,17 +594,21 @@ attempts, elapsed windows up to 24 hours, delays up to 1 hour, and jitter from
 | `fallback` | `local` | `local` uses deterministic fallback; `error` fails when provider summary generation or quality validation fails |
 | `guidance` | maximum 16 KiB | Additive operator instructions appended to the fixed summary contract |
 | `auto_threshold_percent` | `0` or `50..99`, default `80` | Prune and auto-compact all turn types at this context pressure; zero also disables overflow repair |
-| `tool_history_budget_percent` | `0` or `5..50`, default `20` | Auto-compact when safely compactable completed tool calls/results exceed this share of the model window; zero disables this independent trigger |
+| `tool_history_budget_percent` | `0` or `5..50`, default `50` | Auto-compact when safely compactable completed tool calls/results exceed this share of the model window; zero disables this independent trigger |
 | `tool_result_inline_bytes` | `1024..1048576`, default `16384` | Plain-text result size retained inline before spilling the full retained result |
 | `artifact_max_bytes` | inline threshold..64 MiB, default `4194304` | Maximum private spill artifact size |
-| `historical_tool_result_threshold_bytes` | `1024..1048576`, default `8192` | Old plain-text result size that triggers ordinary request/summarizer projection pruning |
+| `historical_tool_result_threshold_bytes` | `1024..1048576`, default `8192` | Plain-text result size that is shortened in compaction summarizer input |
+
+Requests send each tool result up to `tool_result_inline_bytes` and do not
+shorten it as it ages, which keeps the provider's prompt cache valid. Only
+compaction replaces older results.
 
 `auto_threshold_percent` defaults to `80`. At safe boundaries between complete
 provider/tool cycles, Snow compacts older complete turns when provider-reported
 usage plus significant newly appended context reaches that percentage of the
 model context window. `tool_history_budget_percent` independently triggers the
 same safe whole-turn compaction when tool calls and bounded tool-result
-projections in the eligible old prefix exceed 20% of the model window. Minimum-
+projections in the eligible old prefix exceed 50% of the model window. Minimum-
 retained recent work never counts toward that aggregate trigger. In a single
 long tool-driven turn, completed assistant-call/tool-result cycles may form safe
 checkpoint boundaries when no exact retained prior turn would be consumed,

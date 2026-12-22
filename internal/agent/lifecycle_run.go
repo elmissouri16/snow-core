@@ -442,7 +442,7 @@ func (a *Agent) run(ctx context.Context) error {
 				return fmt.Errorf("agent: reload compacted context: %w", err)
 			}
 		}
-		msgs = a.pruneHistoricalToolResultsOwned(ctx, msgs)
+		msgs = a.pruneRequestToolResults(ctx, msgs)
 
 		internalContext, err := a.goalInternalContext()
 		if err != nil {
