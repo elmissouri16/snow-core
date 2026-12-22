@@ -112,6 +112,9 @@ Disable all configured MCP servers for one launch with:
 snow --no-mcp
 ```
 
+Servers that connect at startup do so in parallel, up to eight at a time, so one
+slow server does not delay the others. Their tools keep the configured order.
+
 ## Check or manage servers
 
 Configuration commands do not start a server unless the command performs a

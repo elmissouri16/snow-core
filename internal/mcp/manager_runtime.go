@@ -276,6 +276,7 @@ func (rt *serverRuntime) refresh(ctx context.Context) error {
 		return errors.New("runtime is closed")
 	}
 	rt.mu.Unlock()
+	rt.awaitRegistrationTurn()
 	if rt.catalogUnchanged(descriptors) {
 		return rt.commitLiveCatalog(session, used, catalog)
 	}
@@ -292,6 +293,17 @@ func (rt *serverRuntime) refresh(ctx context.Context) error {
 		return err
 	}
 	return rt.commitLiveCatalog(session, used, catalog)
+}
+
+// awaitRegistrationTurn blocks only during initialization.
+func (rt *serverRuntime) awaitRegistrationTurn() {
+	if rt.registerAfter == nil {
+		return
+	}
+	select {
+	case <-rt.registerAfter:
+	case <-rt.runtimeCtx.Done():
+	}
 }
 
 func (rt *serverRuntime) catalogUnchanged(candidate []tools.ToolDescriptor) bool {

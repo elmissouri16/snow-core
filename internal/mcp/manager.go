@@ -21,6 +21,7 @@ const (
 	defaultRefreshTimeout  = 30 * time.Second
 	defaultRefreshDebounce = 100 * time.Millisecond
 	defaultCloseTimeout    = 5 * time.Second
+	maxParallelConnects    = 8
 	defaultMaxOutput       = 256 << 10
 	maxPages               = 100
 )
@@ -107,6 +108,8 @@ type serverRuntime struct {
 	subscriptions    map[string]struct{}
 	runtimeCtx       context.Context
 	runtimeCancel    context.CancelFunc
+	// registerAfter closes once the previously declared server has registered.
+	registerAfter <-chan struct{}
 
 	subscriptionMu sync.Mutex
 	refreshMu      sync.Mutex

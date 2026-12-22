@@ -3,6 +3,7 @@ package mcp
 import (
 	"context"
 	"io"
+	"sync"
 
 	"github.com/elmissouri16/snow-core/internal/tools"
 	publicmcp "github.com/elmissouri16/snow-core/pkg/mcp"
@@ -65,12 +66,29 @@ func (m *Manager) Initialize(ctx context.Context, declarations []Declaration) {
 	for _, decl := range declarations {
 		counts[decl.Spec.ID]++
 	}
+	// Servers connect together so startup waits for the slowest one, not their
+	// sum. Each registers its tools only after the one declared before it, so
+	// tool order and name conflicts do not depend on which answers first.
+	var workers sync.WaitGroup
+	slots := make(chan struct{}, maxParallelConnects)
+	previous := make(chan struct{})
+	close(previous)
 	for _, decl := range declarations {
-		m.initializeOne(ctx, decl, counts[decl.Spec.ID])
+		turn, done := previous, make(chan struct{})
+		previous = done
+		slots <- struct{}{} // taken in declaration order, so turns cannot deadlock
+		workers.Go(func() {
+			defer func() { <-slots }()
+			defer close(done)
+			// A server that registers nothing still waits, to keep the chain.
+			defer func() { <-turn }()
+			m.initializeOne(ctx, decl, counts[decl.Spec.ID], turn)
+		})
 	}
+	workers.Wait()
 }
 
-func (m *Manager) initializeOne(ctx context.Context, decl Declaration, count int) {
+func (m *Manager) initializeOne(ctx context.Context, decl Declaration, count int, turn <-chan struct{}) {
 	spec := decl.Spec
 	status := publicmcp.Status{ID: spec.ID, Transport: spec.EffectiveTransport(), State: stateConfigured.String()}
 	if count > 1 {
@@ -109,7 +127,7 @@ func (m *Manager) initializeOne(ctx context.Context, decl Declaration, count int
 	rt := &serverRuntime{
 		manager: m, decl: decl, spec: spec, owner: "mcp:" + spec.ID,
 		used: make(map[string]string), liveTools: make(map[string]string), liveCapabilities: make(map[string]bool), subscriptions: make(map[string]struct{}),
-		state: stateConfigured, lazyEligible: spec.Lifecycle == publicmcp.LifecycleLazy || spec.Lifecycle == publicmcp.LifecycleLazyKeepAlive,
+		state: stateConfigured, registerAfter: turn, lazyEligible: spec.Lifecycle == publicmcp.LifecycleLazy || spec.Lifecycle == publicmcp.LifecycleLazyKeepAlive,
 		runtimeCtx: runtimeCtx, runtimeCancel: runtimeCancel,
 	}
 	rt.cacheKey, rt.cached.ProjectIdentityHash, rt.cached.ConfigurationFingerprint = cacheIdentity(decl, m.opts.Roots)

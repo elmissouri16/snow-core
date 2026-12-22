@@ -19,6 +19,8 @@ also include the generated GitHub comparison for the tagged commit.
   breaking the provider's prompt cache. Only compaction replaces them.
 - `tool_history_budget_percent` now defaults to `50` instead of `20`. A config
   file that already sets it keeps its value.
+- MCP servers connect in parallel, so startup waits for the slowest one instead
+  of all of them in turn.
 
 ## [0.1.0-alpha.12] - 2026-12-20
 

@@ -125,6 +125,7 @@ func (rt *serverRuntime) installCached(catalog cachedCatalog) error {
 	if !ok {
 		return errors.New("MCP registry does not support atomic owner replacement")
 	}
+	rt.awaitRegistrationTurn()
 	if err := replacer.ReplaceOwner(rt.owner, descriptors, nil); err != nil {
 		return err
 	}
