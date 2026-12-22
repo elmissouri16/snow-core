@@ -104,7 +104,7 @@ func TestManagerToolsDriveLifecycle(t *testing.T) {
 
 func TestToolDescriptionsDocumentSharedStateAndLifecycle(t *testing.T) {
 	wantPhrases := map[string][]string{
-		"spawn_agent":     {"separate conversation context", "shared working directory", "OS privileges", "disjoint ownership", "configuration may change"},
+		"spawn_agent":     {"separate conversation context", "shared working directory", "OS privileges", "disjoint ownership"},
 		"followup_task":   {"automatically reopening", "active target may consume", "follow-up turn"},
 		"interrupt_agent": {"queued or running work", "no work is changed"},
 		"close_agent":     {"not_loaded", "cannot be closed", "later resume"},
@@ -118,7 +118,7 @@ func TestToolDescriptionsDocumentSharedStateAndLifecycle(t *testing.T) {
 		}
 	}
 	spawnParameters := string(toolSchemas["spawn_agent"].Parameters)
-	for _, phrase := range []string{"Sanitized parent conversation", "last N user turns", "incomplete tool pairs are excluded"} {
+	for _, phrase := range []string{"Parent conversation to copy", "last N user turns", "incomplete tool pairs are excluded"} {
 		if !strings.Contains(spawnParameters, phrase) {
 			t.Errorf("spawn_agent parameters missing %q: %s", phrase, spawnParameters)
 		}
@@ -264,16 +264,21 @@ func TestListSubagentModelsReturnsExactPairs(t *testing.T) {
 
 func TestSpawnAgentSchemaExplainsContextAndConfiguredRoles(t *testing.T) {
 	schema := toolSchemas["spawn_agent"]
-	for _, want := range []string{"canonical /root/", "hyphens normalize to underscores", "list_subagent_models", "supported reasoning levels", "separate conversation context", "shared working directory", "OS privileges", "disjoint ownership", "Built-in role defaults", "configuration may change", "In Plan Mode, omit role", "read-only, non-recursive profile", "explicit non-read-only roles are rejected", "configured capability profiles, not task labels", "task-specific and output-style instructions in task"} {
+	for _, want := range []string{"canonical /root/", "hyphens normalize to underscores", "list_subagent_models", "supported reasoning levels", "separate conversation context", "shared working directory", "OS privileges", "disjoint ownership", "In Plan Mode, omit role", "read-only, non-recursive profile", "explicit non-read-only roles are rejected", "configured capability profiles, not task labels", "task-specific and output-style instructions in task"} {
 		if !strings.Contains(schema.Description, want) {
 			t.Fatalf("spawn_agent description missing %q: %q", want, schema.Description)
 		}
 	}
 	parameters := string(schema.Parameters)
-	for _, want := range []string{`"maxLength":64`, `"pattern":"^[a-z][a-z0-9_-]{0,63}$"`, `"pattern":"^(none|all|[1-9][0-9]*)$"`, "positive integer string", `"description":"Optional configured capability role.`, "Task-specific behavior and output-style instructions belong in task", "read-only investigation or review", "schema-accepted level advertised for the exact provider/model", "otherwise omit it", `"provider"`, `"required":["name","task"]`, "configured subagent default model", "Default Mode", "In Plan Mode", "configured read-only, non-recursive role", "Sanitized parent conversation", "incomplete tool pairs are excluded"} {
+	for _, want := range []string{`"maxLength":64`, `"pattern":"^[a-z][a-z0-9_-]{0,63}$"`, `"pattern":"^(none|all|[1-9][0-9]*)$"`, "positive integer string", `"description":"Optional configured capability role.`, "Task-specific behavior and output-style instructions belong in task", "schema-accepted level advertised for the exact provider/model", "otherwise omit it", `"provider"`, `"required":["name","task"]`, "configured subagent default model", "Default Mode", "In Plan Mode", "configured read-only, non-recursive role", "Parent conversation to copy", "incomplete tool pairs are excluded"} {
 		if !strings.Contains(parameters, want) {
 			t.Fatalf("spawn_agent schema missing %q: %s", want, schema.Parameters)
 		}
+	}
+	manager := New(context.Background(), Limits{Roles: map[string]Role{"reviewer": {Description: "Review a  diff\nfor defects"}, "bare": {}}})
+	listed := Tools(manager, Caller{})[0].Schema().Description
+	if want := "Configured roles:\n- bare\n- reviewer: Review a diff for defects"; !strings.HasSuffix(listed, want) {
+		t.Fatalf("spawn_agent roles=%q, want suffix %q", listed, want)
 	}
 	modelsSchema := toolSchemas["list_subagent_models"]
 	for _, want := range []string{"supported reasoning levels", "explicit reasoning_effort"} {

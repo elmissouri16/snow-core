@@ -430,7 +430,8 @@ explicit commands. Automatic goal turns cannot request interactive answers.
 `models.set({provider, model, thinking})` selects an existing configured model;
 plugins do not implement provider protocols. Subagent spawn arguments use the
 normal snake_case protocol fields, including `fork_turns`, `reasoning_effort`,
-and `plugin_tools`. Child controls require enabled subagents. `subagents.list`
+and `plugin_tools`. An omitted `fork_turns` starts a child without the parent
+conversation. Child controls require enabled subagents. `subagents.list`
 returns the normal `{agents, running, queued, ...}` snapshot, including the root.
 
 `session.messages({offset, limit})` returns newest-window messages in chronological

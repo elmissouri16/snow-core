@@ -20,7 +20,7 @@
     {
       "source": "docs/plugin-extensions.md",
       "resource": "docs/plugin-extensions.md",
-      "sha256": "080a8c813c38c9ecb388ec692e68c3f7de8f4aa4db9272d76706bcce2408b32a"
+      "sha256": "5359d42f589176ca9c55fe0df5c69e7efc1c7a8c85bd4eebf5b8e4ad68d73fba"
     },
     {
       "source": "docs/plugin-workflows.md",
@@ -35,12 +35,12 @@
     {
       "source": "docs/rpc.md",
       "resource": "docs/rpc.md",
-      "sha256": "5e270e179d5c875f74cb361465835b15bcd3abc1922b45de8d333043cb6122ac"
+      "sha256": "146ce26a858b9152961d7f7cecf3af1be870938808ec8c7c6251a8ca13d80f1f"
     },
     {
       "source": "docs/sdk-reference.md",
       "resource": "docs/sdk-reference.md",
-      "sha256": "571a0c7c449884366c4f7e186b7c6e66d4db09689b62fcd6ad06887ae44574e6"
+      "sha256": "5c814d1c7cdc3ce216fdb38cfa66583febc953e9d63746675e3a8e5f7a82e0a5"
     },
     {
       "source": "docs/sdk.md",
@@ -65,7 +65,7 @@
     {
       "source": "docs/subagents.md",
       "resource": "docs/subagents.md",
-      "sha256": "2b64276208771347d935320a1ba42993c0cadc1ec3e527e47494d3a2acd0967d"
+      "sha256": "1cffc5ff41c2bcdcc3a7efd6166a97886d7d4fe04b693025f2431837e83542b1"
     },
     {
       "source": "docs/tool-routing.md",

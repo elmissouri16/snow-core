@@ -664,6 +664,7 @@ func (m *Manager) worker(r *runtime, stop <-chan struct{}, done chan<- struct{})
 				m.finishTask(r)
 				continue
 			}
+			previousAnswer, _ := latestAnswer(child)
 			var err error
 			if task.initial {
 				err = child.Prompt(turnCtx, task.message)
@@ -681,7 +682,7 @@ func (m *Manager) worker(r *runtime, stop <-chan struct{}, done chan<- struct{})
 			r.interruptRequested = false
 			r.cancel = nil
 			r.mu.Unlock()
-			result := m.finalResult(r)
+			result := m.finalResult(r, previousAnswer)
 			usage, _ := child.Usage()
 			status := protocol.AgentCompleted
 			errText := ""

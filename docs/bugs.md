@@ -1,5 +1,15 @@
 # Known bugs
 
+## BUG-285: A failed subagent reports the parent's earlier answer as its own result
+
+- **Status:** Resolved — verified with a regression test.
+- **Severity:** High
+- **Surface:** Subagent result delivery (`internal/subagent/worker.go` `finalResult`, `internal/subagent/context.go` `ForkContext`).
+- **Evidence:** `fork_turns` defaults to `all`, so the child's history starts with the parent's assistant messages. `finalResult` takes the newest assistant text on the branch with no limit at the fork point or the start of the current task. With a parent answer "all 12 tests pass" and a child whose provider failed on its first request, the child's `final_answer` message and `result` field were that parent sentence; the status was `errored`, but the message carries no status.
+- **Impact:** The parent model can treat work that never happened as done. A follow-up task that fails can likewise return the previous task's answer (from code reading, not reproduced).
+- **Resolution:** A result is accepted only when the latest assistant message changed during the task, and each task replaces the previous result and error. Errored tasks are delivered as "Task failed". `fork_turns` now defaults to `none`.
+- **Verification:** `TestFailedTaskDoesNotReportEarlierAnswer` covers a failed first task and a failed follow-up; it fails without the fix.
+
 ## BUG-284: New tool results are cut to about 5 KiB before the model reads them
 
 - **Status:** Resolved — verified with a regression test.

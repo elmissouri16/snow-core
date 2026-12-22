@@ -104,33 +104,45 @@ func (m *Manager) evictIdle() {
 	}
 }
 
-func (m *Manager) finalResult(r *runtime) string {
-	child := runtimeChild(r)
+// latestAnswer returns the newest assistant text on the child's branch and the
+// ID of the message holding it. That branch also holds earlier tasks and, when
+// forked, the parent's own answers; callers compare IDs to tell them apart.
+func latestAnswer(child ChildRuntime) (id, text string) {
 	if child == nil {
-		return ""
+		return "", ""
 	}
 	if latest, ok := child.(interface {
 		LatestAssistantMessage() (protocol.Message, bool, error)
 	}); ok {
 		message, found, err := latest.LatestAssistantMessage()
 		if err != nil || !found {
-			return ""
+			return "", ""
 		}
-		return bound(assistantResultText(message), m.limits.MaxResultBytes)
+		return message.ID, assistantResultText(message)
 	}
 	msgs, err := child.Messages()
 	if err != nil {
-		return ""
+		return "", ""
 	}
 	for i := len(msgs) - 1; i >= 0; i-- {
 		if msgs[i].Role != protocol.RoleAssistant {
 			continue
 		}
 		if value := assistantResultText(msgs[i]); strings.TrimSpace(value) != "" {
-			return bound(value, m.limits.MaxResultBytes)
+			return msgs[i].ID, value
 		}
 	}
-	return ""
+	return "", ""
+}
+
+// finalResult returns the answer written since previousID was the latest one.
+// A task that wrote nothing has no result.
+func (m *Manager) finalResult(r *runtime, previousID string) string {
+	id, text := latestAnswer(runtimeChild(r))
+	if id == previousID {
+		return ""
+	}
+	return bound(text, m.limits.MaxResultBytes)
 }
 
 func assistantResultText(message protocol.Message) string {
@@ -153,8 +165,11 @@ func (m *Manager) deliverFinal(s *protocol.SubagentState, result, errText string
 	if payload == "" {
 		payload = "(no final response)"
 	}
-	if s.Status == protocol.AgentInterrupted {
+	if s.Status == protocol.AgentInterrupted || s.Status == protocol.AgentErrored {
 		payload = "Task interrupted"
+		if s.Status == protocol.AgentErrored {
+			payload = "Task failed"
+		}
 		if errText != "" {
 			payload += ": " + errText
 		}
@@ -189,12 +204,9 @@ func (m *Manager) prepareTerminal(r *runtime, status protocol.AgentStatus, resul
 	r.finalizing = true
 	state := r.state.Clone()
 	state.Status = status
-	if result != "" {
-		state.Result = bound(result, m.limits.MaxResultBytes)
-	}
-	if errText != "" {
-		state.Error = bound(errText, m.limits.MaxResultBytes)
-	}
+	// Both replace what an earlier task left, including with nothing.
+	state.Result = bound(result, m.limits.MaxResultBytes)
+	state.Error = bound(errText, m.limits.MaxResultBytes)
 	state.Usage = usage.Clone()
 	state.FinishedAt = time.Now().UnixMilli()
 	state.Generation++

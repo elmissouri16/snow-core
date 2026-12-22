@@ -46,6 +46,9 @@ func subagentInfoItems(list protocol.SubagentList, durable bool, now time.Time) 
 		}
 		if state.Usage != nil {
 			details = append(details, fmt.Sprintf("%d tokens", state.Usage.Total))
+			if state.Usage.Cost != nil {
+				details = append(details, formatEstimatedCost(*state.Usage.Cost))
+			}
 		}
 		if state.Error != "" {
 			details = append(details, "error: "+compactAgentText(state.Error, 180))
@@ -88,7 +91,11 @@ func renderSubagentInspection(state protocol.SubagentState, messages []protocol.
 		lines = append(lines, "elapsed: "+elapsed.Round(time.Millisecond).String())
 	}
 	if state.Usage != nil {
-		lines = append(lines, fmt.Sprintf("usage: %d total · %d in · %d out · %d cached", state.Usage.Total, state.Usage.Input, state.Usage.Output, state.Usage.CacheRead))
+		usage := fmt.Sprintf("usage: %d total · %d in · %d out · %d cached", state.Usage.Total, state.Usage.Input, state.Usage.Output, state.Usage.CacheRead)
+		if state.Usage.Cost != nil {
+			usage += " · " + formatEstimatedCost(*state.Usage.Cost)
+		}
+		lines = append(lines, usage)
 	}
 	lines = append(lines, fmt.Sprintf("generation: %d", state.Generation))
 	if state.Agent.Path != protocol.RootAgentPath {

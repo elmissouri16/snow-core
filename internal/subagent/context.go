@@ -14,10 +14,10 @@ import (
 // ParseForkTurns accepts none, all, or a positive integer string.
 func ParseForkTurns(value string) (int, error) {
 	value = strings.TrimSpace(value)
-	if value == "" || value == "all" {
+	if value == "all" {
 		return -1, nil
 	}
-	if value == "none" {
+	if value == "" || value == "none" {
 		return 0, nil
 	}
 	n, err := strconv.Atoi(value)

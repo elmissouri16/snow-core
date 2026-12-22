@@ -357,6 +357,7 @@ type Model struct {
 	subagentFleetError            string
 	subagentFleetDetailError      string
 	subagentFleetWarning          string
+	subagentFleetStopError        string
 	subagentFleetDetailOffset     int
 	subagentFleetDetailEnd        bool
 	subagentFleetActivity         map[string][]string

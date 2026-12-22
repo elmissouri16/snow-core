@@ -415,7 +415,8 @@ provider branding.
 | `SubagentUsage()` | Aggregate child usage |
 
 `protocol.SpawnSubagentRequest` fields are `Name`, `Task`, `Role`, `ForkTurns`,
-`Provider`, `Model`, and `ReasoningEffort`. `snowsdk.Options.SubagentProvider`
+`Provider`, `Model`, and `ReasoningEffort`. An empty `ForkTurns` starts a child
+without the parent conversation; set `all` to copy it. `snowsdk.Options.SubagentProvider`
 and `SubagentModel` set the automatic provider and model defaults for children.
 SDK names are strict lowercase segments under `/root` with letters, digits, and
 underscores. Unlike the model-facing tool, the SDK does not normalize hyphens.

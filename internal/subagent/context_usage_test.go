@@ -83,7 +83,7 @@ func TestInheritedContextUsageInitializationFleetAndReopen(t *testing.T) {
 						return nil, err
 					}
 					wantMessages := 2
-					if forkTurns == "none" {
+					if forkTurns == "none" || forkTurns == "" {
 						wantMessages = 0
 					}
 					if len(contextMessages) != wantMessages {

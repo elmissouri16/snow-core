@@ -2227,7 +2227,7 @@ IDs.
 | `params.role` | string | No | Capability profile |
 | `params.provider` | string | No | Child provider override |
 | `params.model` | string | No | Child model override |
-| `params.fork_turns` | string | No | `none`, `all`, or a positive integer |
+| `params.fork_turns` | string | No | `none` (default), `all`, or a positive integer |
 | `params.reasoning_effort` | string | No | Child reasoning effort level |
 
 RPC names are strict lowercase canonical segments; hyphens are not

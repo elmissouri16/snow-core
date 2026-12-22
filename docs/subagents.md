@@ -65,7 +65,8 @@ children.
 
 Roles are capability profiles, not writing styles. Put the assignment and
 expected output in the task itself. The retired `default` and `worker` names
-are not accepted.
+are not accepted. The model sees every configured role's name and the first 200
+bytes of its `description`, so describe when to use a custom role there.
 
 A child normally inherits the parent provider and model. Command-line defaults,
 role configuration, or an explicit per-child provider/model selection can
@@ -87,9 +88,13 @@ When subagents are enabled, the root model can:
 Child names become stable paths such as `/root/api_review`. Each new child
 receives its task, role guidance, project context, and relevant repository
 instructions. `fork_turns` selects sanitized parent conversation context:
-`all` (the default), `none`, or a positive number of recent user turns. Parent
-system/agent messages and thinking blocks are excluded. The parent's active
-Thread Goal is not inherited.
+`none` (the default), a positive number of recent user turns, or `all`. A fresh
+child knows only its task, project instructions, and what it reads, so the task
+must say what it needs. Parent system/agent messages and thinking blocks are
+excluded. The parent's active Thread Goal is not inherited.
+
+A child's result is only what it wrote for its current task. A task that fails
+or is interrupted is delivered with that label, with any partial response.
 
 Use separate children for independent work. For implementation, assign disjoint
 file ownership and tell each child not to overwrite peer changes.
@@ -105,8 +110,13 @@ Open the TUI fleet inspector with:
 
 You can also press Alt+A. The inspector shows child state, role, provider,
 model, usage, task, final result, and a bounded event transcript. Use the arrow
-keys or `j`/`k` to select a child, PageUp/PageDown or the wheel to scroll, `r`
-to refresh, and Esc to close.
+keys or `j`/`k` to select a child, PageUp/PageDown or the wheel to scroll, `x`
+to stop the selected child's current task, `r` to refresh, and Esc to close.
+Stopping keeps the child and its history, so it can be given more work.
+Cancelling the main turn does not stop children.
+
+Each child shows the tokens and estimated cost of its finished tasks, and the
+header shows their total. Cost appears only for models with known prices.
 
 Child usage and cost count that child's requests, not the parent's usage on
 inherited context. Durable children retain the same accounting after reopening;

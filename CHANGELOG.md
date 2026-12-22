@@ -10,11 +10,19 @@ also include the generated GitHub comparison for the tagged commit.
 - A connection that drops during an answer is retried instead of ending the turn
   with `SSE line exceeds limit or is unreadable`. This affected OpenCode Go,
   OpenCode Zen, and OpenAI-compatible providers, and sometimes ChatGPT.
+- A failed or interrupted subagent no longer returns the parent's answer, or its
+  own answer to an earlier task, as its result. Failed tasks are labeled.
+- `spawn_agent` shows the model each configured role with its description, and
+  accepts the `xhigh`, `max`, and `ultra` reasoning efforts.
 - The model reads new tool results up to the inline limit (16 KiB by default).
   Results over 8 KiB were cut to about 5 KiB before it saw them.
 
 ### Changed
 
+- Subagents now start without the parent conversation unless `fork_turns` asks
+  for it. This applies to the model tool, RPC, SDK, and plugins.
+- The terminal subagent inspector stops the selected child with `x` and shows
+  tokens and estimated cost per child and in total.
 - Older tool results are no longer shortened in later requests, which kept
   breaking the provider's prompt cache. Only compaction replaces them.
 - `tool_history_budget_percent` now defaults to `50` instead of `20`. A config

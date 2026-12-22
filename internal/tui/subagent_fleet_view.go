@@ -190,6 +190,7 @@ func (m *Model) closeSubagentFleet() {
 	m.subagentFleetError = ""
 	m.subagentFleetDetailError = ""
 	m.subagentFleetWarning = ""
+	m.subagentFleetStopError = ""
 	m.subagentFleetMD.clearCache()
 }
 
@@ -241,6 +242,8 @@ func (m *Model) handleSubagentFleetKey(msg tea.KeyPressMsg) (tea.Model, tea.Cmd)
 				return m, nil
 			case 'r':
 				return m, m.refreshSubagentFleet()
+			case 'x':
+				return m, m.stopSelectedSubagent()
 			case 'j':
 				msg.Code = tea.KeyDown
 			case 'k':
@@ -269,6 +272,7 @@ func (m *Model) handleSubagentFleetKey(msg tea.KeyPressMsg) (tea.Model, tea.Cmd)
 		m.subagentFleetDetailEnd = true
 	}
 	if m.subagentFleetIndex != previous {
+		m.subagentFleetStopError = ""
 		return m, m.loadSubagentFleetDetail()
 	}
 	return m, nil
@@ -329,9 +333,6 @@ func (m *Model) recordSubagentFleetEvent(ev protocol.AgentEvent) {
 			*state = *ev.Subagent.Clone()
 		}
 		currentStatus = state.Status
-		if ev.Usage != nil {
-			state.Usage = ev.Usage.Clone()
-		}
 		if m.subagentFleetSelectedPath() == string(state.Agent.Path) {
 			m.subagentFleetDetailState = *state
 		}
@@ -469,7 +470,7 @@ func fleetActivityBytes(lines []string) int {
 }
 
 func (m *Model) subagentFleetLayout() fleetPanelLayout {
-	return m.fleetPanelLayout(len(m.subagentFleetList.Agents), "↑/↓ or j/k select · PgUp/PgDn detail · Home/End · r refresh · "+m.keys.Processes.Help().Key+" processes · Esc close")
+	return m.fleetPanelLayout(len(m.subagentFleetList.Agents), "↑/↓ or j/k select · PgUp/PgDn detail · Home/End · x stop · r refresh · "+m.keys.Processes.Help().Key+" processes · Esc close")
 }
 
 func (m *Model) renderSubagentFleetModal() string {
@@ -485,6 +486,9 @@ func (m *Model) renderSubagentFleetHeader(width int) string {
 		m.subagentFleetList.Running, m.subagentFleetList.Queued, m.subagentFleetList.Terminal,
 		m.subagentFleetList.Running, m.subagentFleetList.ConcurrentLimit,
 		m.subagentFleetList.Open, m.subagentFleetList.AgentLimit, m.subagentFleetList.Closed)
+	if usage := subagentUsageLabel(fleetUsage(m.subagentFleetList.Agents)); usage != "" {
+		status = usage + " · " + status
+	}
 	if m.subagentFleetLoading {
 		status = "refreshing… · " + status
 	}
@@ -526,7 +530,7 @@ func (m *Model) renderSubagentFleetList(width, height int) string {
 		// Identity gets its own row so neither a long path nor model ID hides the
 		// other. The selected style spans both rows to keep them visually paired.
 		identity := fleetStatusGlyph(state.Status) + " " + string(state.Agent.Path)
-		metadata := strings.Join(nonEmptyStrings([]string{string(state.Status), model, string(state.Agent.Role)}), " · ")
+		metadata := strings.Join(nonEmptyStrings([]string{string(state.Status), subagentUsageLabel(state.Usage), model, string(state.Agent.Role)}), " · ")
 		rows = append(rows, rowStyle.Render(truncateDisplayText(prefix+identity, width)))
 		if len(rows) < height {
 			rows = append(rows, rowStyle.Render(truncateDisplayText("  "+metadata, width)))
@@ -582,7 +586,14 @@ func (m *Model) subagentFleetDetailLines(width int) []string {
 		lines = append(lines, styleHeaderDim.Render("elapsed "+elapsed.Round(time.Second).String()))
 	}
 	if state.Usage != nil {
-		lines = append(lines, styleHeaderDim.Render(fmt.Sprintf("usage %d total · %d in · %d out", state.Usage.Total, state.Usage.Input, state.Usage.Output)))
+		usage := fmt.Sprintf("usage %d total · %d in · %d out · %d cached", state.Usage.Total, state.Usage.Input, state.Usage.Output, state.Usage.CacheRead)
+		if state.Usage.Cost != nil {
+			usage += " · " + formatEstimatedCost(*state.Usage.Cost)
+		}
+		lines = append(lines, styleHeaderDim.Render(usage))
+	}
+	if m.subagentFleetStopError != "" {
+		lines = append(lines, styleError.Render(compactAgentText(m.subagentFleetStopError, 400)))
 	}
 	if state.Error != "" {
 		lines = append(lines, styleError.Render("error: "+compactAgentText(state.Error, 1200)))
