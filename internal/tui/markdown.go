@@ -54,10 +54,10 @@ func markdownStyleForTheme(theme tuiTheme, dark, thinking bool) *ansi.StyleConfi
 	foreground := resolvedThemeColor(theme.soft, dark)
 	accent := resolvedThemeColor(theme.accent, dark)
 	muted := resolvedThemeColor(theme.muted, dark)
-	warning := resolvedThemeColor(theme.warn, dark)
+	code := resolvedThemeColor(theme.code, dark)
 	if thinking {
 		foreground = muted
-		warning = muted
+		code = muted
 	}
 
 	primitives := []*ansi.StylePrimitive{
@@ -102,8 +102,9 @@ func markdownStyleForTheme(theme tuiTheme, dark, thinking bool) *ansi.StyleConfi
 	style.ImageText.Color = stringPointer(accent)
 	style.Item.Color = stringPointer(accent)
 	style.Enumeration.Color = stringPointer(accent)
-	style.Code.Color = stringPointer(warning)
-	style.CodeBlock.Color = stringPointer(warning)
+	style.Code.Color = stringPointer(code)
+	style.Code.Prefix, style.Code.Suffix = "", ""
+	style.CodeBlock.Color = stringPointer(code)
 	style.CodeBlock.Theme = ""
 	style.CodeBlock.Chroma = nil
 	// Text without a color of its own takes the color of its block, so headings

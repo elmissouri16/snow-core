@@ -437,7 +437,7 @@ func (m *Model) hydrationMessageRows(msg protocol.Message, call protocol.Content
 				for _, prefix := range []string{"agent: provider stream: ", "agent: provider chat: ", "agent: provider resolve: ", "agent: "} {
 					message = strings.TrimPrefix(message, prefix)
 				}
-				rows = append(rows, styleError.Render("✖ "+message))
+				rows = append(rows, styleError.Render("✕ "+message))
 			}
 		}
 	case protocol.RoleTool:
@@ -789,28 +789,21 @@ func shortSessionID(id string) string {
 	return id
 }
 
-func toolTranscriptLabel(toolName, message string) string {
-	label := toolName
-	if detail := strings.TrimSpace(message); detail != "" && detail != "running" {
-		label += " " + sanitizeToolPreview(detail, 500)
-	}
-	return label
-}
-
 // toolStartTranscriptRows returns the temporary rows shown while a tool runs.
 // Completion replaces these rows, and call IDs remain correlation metadata.
 func toolStartTranscriptRows(toolName, message string) []string {
-	label := toolTranscriptLabel(toolName, message)
 	switch toolName {
 	case "spawn_agent", "bash":
 		// Subagent lifecycle events provide the useful spawn row. Bash is kept to
 		// one completion summary rather than a start plus routine progress rows.
 		return nil
-	case "edit":
-		return []string{styleTool.Render(label)}
-	default:
-		return []string{styleTool.Render("▶ " + label)}
 	}
+	name, detail := toolRowText(toolName, message)
+	row := styleBrand.Render("▸") + " " + styleAssistant.Render(name)
+	if detail != "" {
+		row += " " + styleHeaderDim.Render(detail)
+	}
+	return []string{row}
 }
 
 func toolProgressTranscriptRow(toolName, message string) string {
@@ -822,34 +815,33 @@ func toolProgressTranscriptRow(toolName, message string) string {
 }
 
 func (m *Model) toolEndTranscriptRows(toolName, startMessage string, durationMS int64, message, output string, isError bool, pluginViews ...*protocol.PluginNode) []string {
-	label := toolTranscriptLabel(toolName, startMessage)
-	duration := ""
-	if durationMS > 0 {
-		duration = fmt.Sprintf("%dms", durationMS)
-		if toolName != "bash" {
-			label += "  (" + duration + ")"
-		}
-	}
-	rows := make([]string, 0, 2)
+	duration := formatToolDuration(durationMS)
 	if isError {
-		message = strings.TrimSpace(message)
-		if message == "" {
+		if message = strings.TrimSpace(message); message == "" {
 			message = "tool failed"
 		}
-		if toolName == "bash" {
-			rows = append(rows, m.renderBashSummary(startMessage, duration, message, true))
-		} else {
-			rows = append(rows, styleError.Render("✖ "+label+": "+sanitizeToolPreview(message, 700)))
-		}
+		return []string{m.renderToolRow(toolName, startMessage, duration, message, true)}
+	}
+	plugin := len(pluginViews) > 0 && pluginViews[0] != nil
+	summary, collapsed := "", false
+	if !plugin {
+		summary, collapsed = toolOutputSummary(toolName, output)
+	}
+	meta := summary
+	if meta == "" {
+		meta = duration
+	} else if duration != "" {
+		meta += " · " + duration
+	}
+	rows := make([]string, 0, 2)
+	if toolName != "spawn_agent" {
+		rows = append(rows, m.renderToolRow(toolName, startMessage, meta, "", false))
+	}
+	if plugin {
+		return append(rows, renderPluginNode(*pluginViews[0], max(1, m.transcript.Width()-len(gutter))))
+	}
+	if collapsed {
 		return rows
-	}
-	if toolName == "bash" {
-		rows = append(rows, m.renderBashSummary(startMessage, duration, "", false))
-	} else if toolName != "spawn_agent" {
-		rows = append(rows, styleTool.Render("✔ "+label))
-	}
-	if len(pluginViews) > 0 && pluginViews[0] != nil {
-		return append(rows, renderPluginNode(*pluginViews[0], max(1, m.transcript.Width())))
 	}
 	if preview := renderToolOutput(toolName, output, m.width); preview != "" {
 		rows = append(rows, preview)

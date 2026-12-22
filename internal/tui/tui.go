@@ -35,10 +35,11 @@ var (
 	colorWarn           color.Color = lipgloss.Color("#e3b341")
 	colorErr            color.Color = lipgloss.Color("#ff7b72")
 	colorOk             color.Color = lipgloss.Color("#7ee787")
-	colorUserBackground color.Color = lipgloss.Color("#3a4656")
+	colorUserBackground color.Color = lipgloss.Color("#242c39")
 
 	styleUser        = lipgloss.NewStyle().Foreground(colorAccent).Bold(true)
 	styleUserMessage = lipgloss.NewStyle().Foreground(colorSoft).Background(colorUserBackground)
+	styleUserBar     = lipgloss.NewStyle().Foreground(colorAccent).Background(colorUserBackground)
 	styleAssistant   = lipgloss.NewStyle().Foreground(colorSoft)
 	styleTool        = lipgloss.NewStyle().Foreground(colorWarn)
 	styleError       = lipgloss.NewStyle().Foreground(colorErr)

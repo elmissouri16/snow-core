@@ -58,9 +58,12 @@ func TestModelHydratesPersistedToolTranscript(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	m.hydrateSession()
+	// A wrong row prediction would silently load the whole history instead.
+	if !m.hydrateSessionPaginated() {
+		t.Fatal("collapsed tool rows broke paginated hydration")
+	}
 	plain := stripANSI(strings.Join(m.lines, "\n"))
-	wants := []string{"think: Inspecting files", "✔ grep  (12ms)", "main.go:7: needle"}
+	wants := []string{"✻ Inspecting files", "✓ grep  1 result · 12ms"}
 	position := -1
 	for _, want := range wants {
 		next := strings.Index(plain, want)
@@ -321,9 +324,9 @@ func TestModelHydrationPairsReusedToolCallIDsWithNearestCall(t *testing.T) {
 
 	m.hydrateSession()
 	plain := stripANSI(strings.Join(m.lines, "\n"))
-	first := strings.Index(plain, "✓ first-command")
-	second := strings.Index(plain, "✓ second-command")
-	if first < 0 || second <= first || strings.Count(plain, "✓ first-command") != 1 || strings.Count(plain, "✓ second-command") != 1 {
+	first := strings.Index(plain, "✓ bash first-command")
+	second := strings.Index(plain, "✓ bash second-command")
+	if first < 0 || second <= first || strings.Count(plain, "✓ bash first-command") != 1 || strings.Count(plain, "✓ bash second-command") != 1 {
 		t.Fatalf("reused tool-call IDs paired incorrectly: %q", plain)
 	}
 }
@@ -357,7 +360,7 @@ func TestModelHydratesExplicitSkillToolTranscript(t *testing.T) {
 
 	m.hydrateSession()
 	plain := stripANSI(strings.Join(m.lines, "\n"))
-	for _, want := range []string{"$review check this", "✔ activate_skill activating explicitly requested skill review  (9ms)", "skill instructions loaded"} {
+	for _, want := range []string{"$review check this", "✓ activate_skill activating explicitly requested skill review  9ms", "skill instructions loaded"} {
 		if !strings.Contains(plain, want) {
 			t.Fatalf("resumed explicit skill transcript missing %q: %q", want, plain)
 		}
@@ -444,7 +447,7 @@ func TestModelHydratesLegacyInterruptedToolTurn(t *testing.T) {
 
 	m.hydrateSession()
 	plain := stripANSI(strings.Join(m.lines, "\n"))
-	for _, want := range []string{"think: Reading the repository", "✔ read", "README contents", "aborted"} {
+	for _, want := range []string{"✻ Reading the repository", "✓ read  1 line", "aborted"} {
 		if !strings.Contains(plain, want) {
 			t.Fatalf("legacy interrupted turn missing %q after resume: %q", want, plain)
 		}
@@ -551,7 +554,7 @@ func TestModelHydratesPersistedThinking(t *testing.T) {
 	}
 	m.hydrateSession()
 	plain := stripANSI(m.transcript.View())
-	for _, want := range []string{"think: Planning changes", "Done."} {
+	for _, want := range []string{"✻ Planning changes", "Done."} {
 		if !strings.Contains(plain, want) {
 			t.Fatalf("hydrated transcript missing %q: %q", want, plain)
 		}

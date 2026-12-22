@@ -333,6 +333,8 @@ func hydrationToolOutputVisible(toolName string, outputPresent bool) bool {
 	switch toolName {
 	case "spawn_agent", "send_message", "followup_task", "interrupt_agent", "close_agent", "resume_agent":
 		return false
+	case "read", "grep", "glob":
+		return false // the row shows a count instead
 	default:
 		return outputPresent
 	}

@@ -63,7 +63,7 @@ func TestRunStatusResizeKeepsLiveToolEventsFollowingTail(t *testing.T) {
 	_, _ = m.Update(agentEventBatchMsg{events: []protocol.AgentEvent{{
 		Type: protocol.EvToolStart, ToolName: "mcp_chrome_navigate_page", ToolCallID: "mcp-1",
 	}}})
-	if content := stripANSI(m.transcriptContent); !strings.Contains(content, "▶ mcp_chrome_navigate_page") {
+	if content := stripANSI(m.transcriptContent); !strings.Contains(content, "▸ mcp_chrome_navigate_page") {
 		t.Fatalf("live MCP tool event remained frozen until turn completion: %q", content)
 	}
 	_, _ = m.Update(agentEventBatchMsg{events: []protocol.AgentEvent{{

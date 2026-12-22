@@ -19,6 +19,12 @@ also include the generated GitHub comparison for the tagged commit.
   breaking the provider's prompt cache. Only compaction replaces them.
 - `tool_history_budget_percent` now defaults to `50` instead of `20`. A config
   file that already sets it keeps its value.
+- The terminal transcript is easier to scan. Blocks are separated by a blank
+  line and indented, your messages have an accent bar on a quieter background,
+  and each tool call is one row with only its status mark colored. `read`,
+  `grep`, and `glob` show a count instead of their output.
+- Themes have a `code` color for inline code and code blocks, which were drawn
+  in the warning color.
 - MCP servers connect in parallel, so startup waits for the slowest one instead
   of all of them in turn.
 

@@ -3,6 +3,7 @@ package tui
 import (
 	"fmt"
 	"os"
+	"strconv"
 	"strings"
 	"time"
 
@@ -89,12 +90,16 @@ func (m *Model) handleSubagentEvent(ev protocol.AgentEvent) {
 	m.syncPluginGeneration()
 	switch ev.Type {
 	case protocol.EvSubagentStarted:
-		m.pushLine(styleTool.Render(fmt.Sprintf("• agent %s started (%s)", ev.Agent.Path, ev.Agent.Role)))
+		m.pushLine(agentNotice(fmt.Sprintf("%s · %s started", ev.Agent.Path, ev.Agent.Role)))
 	case protocol.EvSubagentStatus:
 		if ev.Subagent != nil && ev.Subagent.Status.TerminalOutcome() {
-			m.pushLine(styleTool.Render(fmt.Sprintf("• agent %s %s", ev.Agent.Path, ev.Subagent.Status)))
+			m.pushLine(agentNotice(fmt.Sprintf("%s · %s", ev.Agent.Path, ev.Subagent.Status)))
 		}
 	}
+}
+
+func agentNotice(text string) string {
+	return styleBrand.Render("◆") + " " + styleAssistant.Render("agent ") + styleHeaderDim.Render(text)
 }
 
 func (m *Model) renderQueuedInput(item protocol.QueuedInput, text string) {
@@ -105,7 +110,7 @@ func (m *Model) renderQueuedInput(item protocol.QueuedInput, text string) {
 	if item.Kind == protocol.QueuedInputFollowUp {
 		label = "queued follow-up"
 	}
-	m.pushLine(styleTool.Render("↳ " + label + ": " + sanitizeToolPreview(text, 300)))
+	m.pushLine(styleHeaderDim.Render("↳ " + label + ": " + sanitizeToolPreview(text, 300)))
 	m.queueRendered[item.ID] = true
 }
 
@@ -485,7 +490,7 @@ func (m *Model) handleAgentEvent(ev protocol.AgentEvent) {
 		if message != "" && message != m.lastErrorText {
 			m.lastErrorText = message
 			m.finishAssistant()
-			m.pushLine(styleError.Render("✖ " + message))
+			m.pushLine(styleError.Render("✕ " + message))
 		}
 	case protocol.EvTurnDone:
 		if ev.TurnOrigin != "compact" {
@@ -634,7 +639,8 @@ func (m *Model) appendTranscriptLine(line string) {
 			m.transcriptBaseAppend = false
 		}
 	}
-	marker := styleFooter.Render(fmt.Sprintf("── %d older transcript entries omitted ──", m.transcriptDropped))
+	// Rebuilt on every append once trimming starts, so keep it cheap.
+	marker := paintMeta.line("── " + strconv.Itoa(m.transcriptDropped) + " older transcript entries omitted ──")
 	if hasMarker {
 		m.transcriptBytes += len(marker) - len(m.lines[0])
 		m.lines[0] = marker
@@ -679,45 +685,38 @@ func (m *Model) finalizeAssistant() {
 	}
 }
 
-// renderUserMessage gives each user turn a full-width surface so prompts stay
-// easy to find while scanning a long transcript. Wrapping before styling keeps
-// the background rectangular across every visual row, including explicit
-// newlines. One blank row and one cell of horizontal padding make the container
-// visually distinct from adjacent assistant output.
+const userBar = "▌"
+
+// renderUserMessage marks each user turn with an accent bar on a quiet
+// full-width surface, so prompts stay easy to find in a long transcript.
 func (m *Model) renderUserMessage(text string) string {
 	width := max(1, m.transcript.Width())
-	content := "› " + text
 	if width < 3 {
-		return styleUserMessage.Render(wrapTranscript(content, width))
+		return userMark + styleUserMessage.Render(wrapTranscript(text, width))
 	}
-	content = wrapTranscript(content, width-2)
-	var padded strings.Builder
-	padded.Grow(len(userMessageStylePrefix) + len(content) + 2*(strings.Count(content, "\n")+1) + 2*(width+1) + len(userMessageStyleSuffix))
-	padded.WriteString(userMessageStylePrefix)
-	for range width {
-		padded.WriteByte(' ')
-	}
-	padded.WriteString("\n ")
-	for i := range len(content) {
-		if content[i] == '\n' {
-			padded.WriteString(" \n ")
-			continue
+	content := wrapTranscript(text, width-2)
+	rowStart := paintUserBar.line(userBar) + userMessageStylePrefix + " "
+	var out strings.Builder
+	out.Grow(len(userMark) + len(content) + (strings.Count(content, "\n")+1)*(len(rowStart)+len(userMessageStyleSuffix)))
+	out.WriteString(userMark)
+	first := true
+	for row := range strings.SplitSeq(content, "\n") {
+		if !first {
+			out.WriteByte('\n')
 		}
-		padded.WriteByte(content[i])
+		first = false
+		out.WriteString(rowStart)
+		out.WriteString(row)
+		out.WriteString(userMessageStyleSuffix)
 	}
-	padded.WriteString(" \n")
-	for range width {
-		padded.WriteByte(' ')
-	}
-	padded.WriteString(userMessageStyleSuffix)
-	return padded.String()
+	return out.String()
 }
 
 // renderAssistantBody renders the assistant response without a role label.
 // The user prompt already has a distinct surface; the response should read as
 // a clean continuation, like the pi transcript.
 func (m *Model) renderAssistantBody(text string) string {
-	return renderMarkdownBody(m.md, text, m.transcript.Width()-4)
+	return markBlock(renderMarkdownBody(m.md, text, m.transcript.Width()-4))
 }
 
 func renderMarkdownBody(renderer *mdRenderer, text string, width int) string {
@@ -744,7 +743,7 @@ func (m *Model) finalizePlan() {
 }
 
 func (m *Model) renderPlanBody(text string) string {
-	return styleHeader.Render("Plan") + "\n" + renderMarkdownBody(m.md, text, m.transcript.Width()-4)
+	return markBlock(styleHeader.Render("Plan") + "\n" + renderMarkdownBody(m.md, text, m.transcript.Width()-4))
 }
 
 func (m *Model) renderPlanUpdate(update protocol.PlanUpdate) string {
@@ -763,17 +762,17 @@ func (m *Model) renderPlanUpdate(update protocol.PlanUpdate) string {
 		}
 		b.WriteString("\n" + mark + " " + sanitizeTerminalText(step.Step))
 	}
-	return b.String()
+	return markBlock(b.String())
 }
 
-const thinkingLabel = "think: "
+const thinkingLabel = "✻ "
 
 func (m *Model) thinkingWidth() int {
 	return max(10, m.transcript.Width()-lipgloss.Width(thinkingLabel)-4)
 }
 
 func (m *Model) renderThinkingBody(text string) string {
-	return labelThinking(renderMarkdownBody(m.thinkingMD, text, m.thinkingWidth()))
+	return markBlock(labelThinking(renderMarkdownBody(m.thinkingMD, text, m.thinkingWidth())))
 }
 
 func labelThinking(body string) string {
@@ -812,28 +811,33 @@ func (m *Model) pushLine(s string) {
 // finalize this tail before appending their own durable transcript lines.
 func (m *Model) liveText() string {
 	var b strings.Builder
+	add := func(part string) {
+		if part == "" {
+			return
+		}
+		if b.Len() > 0 {
+			b.WriteString("\n\n")
+		}
+		b.WriteString(part)
+	}
 	if m.thinkingBuf.Len() > 0 {
-		b.WriteString(labelThinking(m.liveThinking.render(m.thinkingMD, m.thinkingBuf.String(), m.thinkingWidth())))
+		add(labelThinking(m.liveThinking.render(m.thinkingMD, m.thinkingBuf.String(), m.thinkingWidth())))
 	} else if m.showThinkingPlaceholder() {
-		b.WriteString(styleThinking.Render(m.thinkingSpinner.View() + " thinking…"))
+		add(styleThinking.Render(m.thinkingSpinner.View() + " thinking…"))
 	}
 	if m.assistantBuf.Len() > 0 {
-		if b.Len() > 0 {
-			b.WriteString("\n")
-		}
-		b.WriteString(m.liveAssistant.render(m.md, m.assistantBuf.String(), m.transcript.Width()-4))
+		add(m.liveAssistant.render(m.md, m.assistantBuf.String(), m.transcript.Width()-4))
 	}
 	if m.planBuf.Len() > 0 {
-		if b.Len() > 0 {
-			b.WriteString("\n")
-		}
-		b.WriteString(styleHeader.Render("Plan") + "\n" + m.livePlan.render(m.md, m.planBuf.String(), m.transcript.Width()-4))
+		add(styleHeader.Render("Plan") + "\n" + m.livePlan.render(m.md, m.planBuf.String(), m.transcript.Width()-4))
 	}
+	// Thinking, answers and plans are blocks; tool rows alone are not.
+	blocks := b.Len() > 0
 	if m.activeToolRows > 0 {
-		if b.Len() > 0 {
-			b.WriteString("\n")
-		}
-		b.WriteString(m.activeToolText.String())
+		add(m.activeToolText.String())
+	}
+	if blocks {
+		return markBlock(b.String())
 	}
 	return b.String()
 }

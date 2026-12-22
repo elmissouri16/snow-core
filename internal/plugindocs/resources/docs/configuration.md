@@ -866,7 +866,8 @@ colors:
   error: {light: "#B00020", dark: "#FF6B6B"}
   success: {light: "#137333", dark: "#50FA7B"}
   separator: {light: "250", dark: "238"}
-  user_background: {light: "#D0DCE8", dark: "#3A4656"}
+  user_background: {light: "#D7DEE6", dark: "#242C39"}
+  code: {light: "#0A3069", dark: "#A5D6FF"}
 ```
 
 `extends` is optional and defaults to `default`; when supplied, it must name one
@@ -876,6 +877,7 @@ contain control characters, or contain `/` or `\\`. Colors are optional
 semantic overrides using `#RRGGBB` or ANSI `0..255`. Each light/dark value styles
 TUI chrome and Markdown; `user_background` controls the only transcript message
 surface while the frame, composer, and assistant output remain terminal-owned.
+`code` colors inline code and code blocks.
 When omitted, it inherits the selected `extends` palette. Project themes replace
 same-named global themes. RPC clients use `themes_list` to read
 the resolved catalog and selected name; `settings_get`/`settings_update` read

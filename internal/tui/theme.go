@@ -20,6 +20,7 @@ type tuiTheme struct {
 	ok             config.AdaptiveColor
 	sep            config.AdaptiveColor
 	userBackground config.AdaptiveColor
+	code           config.AdaptiveColor
 }
 
 func adaptive(light, dark string) config.AdaptiveColor {
@@ -38,6 +39,7 @@ func fromResolvedTheme(resolved config.ResolvedTheme) tuiTheme {
 		ok:             adaptive(colors.Success.Light, colors.Success.Dark),
 		sep:            adaptive(colors.Separator.Light, colors.Separator.Dark),
 		userBackground: adaptive(colors.UserBackground.Light, colors.UserBackground.Dark),
+		code:           adaptive(colors.Code.Light, colors.Code.Dark),
 	}
 }
 
@@ -93,6 +95,8 @@ func applyResolvedTheme(t tuiTheme) {
 	styleUser = lipgloss.NewStyle().Foreground(colorAccent).Bold(true)
 	styleUserMessage = lipgloss.NewStyle().Foreground(colorSoft).Background(colorUserBackground)
 	userMessageStylePrefix, userMessageStyleSuffix = splitStyleSequences(styleUserMessage)
+	styleUserBar = lipgloss.NewStyle().Foreground(colorAccent).Background(colorUserBackground)
+	refreshRowPaints()
 	styleAssistant = lipgloss.NewStyle().Foreground(colorSoft)
 	styleTool = lipgloss.NewStyle().Foreground(colorWarn)
 	styleError = lipgloss.NewStyle().Foreground(colorErr)

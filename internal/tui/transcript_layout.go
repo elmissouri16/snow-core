@@ -99,14 +99,11 @@ func (m *Model) refreshTranscriptWithForce(force bool) {
 			m.transcriptBaseSynced = 0
 		}
 		if delta := stableLines[m.transcriptBaseSynced:]; len(delta) > 0 {
-			var wrapped string
-			if width > 0 {
-				// Wrapping is line-local, so appending the newly stable suffix is
-				// equivalent to reflowing the complete transcript at this width.
-				wrapped = wrapTranscriptEntries(delta, width)
-			} else {
-				wrapped = strings.Join(delta, "\n")
+			previous := ""
+			if m.transcriptBaseSynced > 0 {
+				previous = stableLines[m.transcriptBaseSynced-1]
 			}
+			wrapped := layoutTranscript(previous, delta, width, wrapTranscriptIndented)
 			var base strings.Builder
 			base.Grow(len(m.transcriptBase) + len(wrapped) + 1)
 			base.WriteString(m.transcriptBase)
@@ -125,8 +122,17 @@ func (m *Model) refreshTranscriptWithForce(force bool) {
 	live := m.liveText()
 	if live == "" {
 		m.liveWrap = liveWrap{}
-	} else if width > 0 {
-		live = m.liveWrap.wrap(live, width)
+	} else {
+		gap := len(m.lines) > 0 && m.transcriptBase != "" && needsGap(m.lines[len(m.lines)-1], live)
+		switch {
+		case width > len(gutter):
+			live = gutter + strings.ReplaceAll(m.liveWrap.wrap(live, width-len(gutter)), "\n", "\n"+gutter)
+		case width > 0:
+			live = m.liveWrap.wrap(live, width)
+		}
+		if gap {
+			live = "\n" + live
+		}
 	}
 	m.liveCost = time.Since(liveStarted)
 	baseContent := m.transcriptBase

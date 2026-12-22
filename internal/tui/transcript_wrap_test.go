@@ -43,23 +43,20 @@ func TestRenderUserMessageBuildsFullWidthSurface(t *testing.T) {
 		t.Fatal("user message surface has no terminal styling")
 	}
 	rows := strings.Split(rendered, "\n")
-	if len(rows) < 5 {
-		t.Fatalf("user message rows=%d, want padded wrapped multiline content", len(rows))
-	}
-	if strings.TrimSpace(stripANSI(rows[0])) != "" || strings.TrimSpace(stripANSI(rows[len(rows)-1])) != "" {
-		t.Fatalf("user message lacks blank container rows: first=%q last=%q", stripANSI(rows[0]), stripANSI(rows[len(rows)-1]))
+	if len(rows) < 3 {
+		t.Fatalf("user message rows=%d, want wrapped multiline content", len(rows))
 	}
 	for i, row := range rows {
 		if width := lipgloss.Width(row); width != m.transcript.Width() {
 			t.Errorf("row %d width=%d, want %d", i, width, m.transcript.Width())
 		}
 		plain := stripANSI(row)
-		if !strings.HasPrefix(plain, " ") || !strings.HasSuffix(plain, " ") {
-			t.Errorf("row %d lacks horizontal container padding: %q", i, plain)
+		if !strings.HasPrefix(plain, userBar+" ") {
+			t.Errorf("row %d lacks the message bar: %q", i, plain)
 		}
 	}
 	plain := stripANSI(rendered)
-	for _, want := range []string{"› a long user prompt", "then continues"} {
+	for _, want := range []string{"▌ a long user prompt", "then continues"} {
 		if !strings.Contains(plain, want) {
 			t.Errorf("rendered user message missing %q: %q", want, plain)
 		}

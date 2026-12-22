@@ -460,7 +460,7 @@ func TestModelToolProgressAndOutputCard(t *testing.T) {
 	m.handleAgentEvent(protocol.AgentEvent{Type: protocol.EvToolStart, ToolName: "grep", ToolCallID: "call-123456"})
 	m.handleAgentEvent(protocol.AgentEvent{Type: protocol.EvToolProgress, ToolName: "grep", Message: "scanning files"})
 	running := stripANSI(m.transcriptContent)
-	for _, want := range []string{"▶ grep", "scanning files"} {
+	for _, want := range []string{"▸ grep", "scanning files"} {
 		if !strings.Contains(running, want) {
 			t.Fatalf("running tool card missing %q: %q", want, running)
 		}
@@ -471,12 +471,12 @@ func TestModelToolProgressAndOutputCard(t *testing.T) {
 	}
 	m.handleAgentEvent(protocol.AgentEvent{Type: protocol.EvTurnDone})
 	plain := stripANSI(m.viewContent())
-	for _, want := range []string{"✔ grep", "main.go:1: match", "12ms"} {
+	for _, want := range []string{"✓ grep  2 results · 12ms"} {
 		if !strings.Contains(plain, want) {
 			t.Fatalf("completed tool card missing %q: %q", want, plain)
 		}
 	}
-	for _, unwanted := range []string{"▶ grep", "scanning files"} {
+	for _, unwanted := range []string{"▸ grep", "scanning files", "main.go:1: match"} {
 		if strings.Contains(plain, unwanted) {
 			t.Fatalf("completed tool card retained running row %q: %q", unwanted, plain)
 		}
@@ -508,7 +508,7 @@ func TestModelBashToolUsesSingleSummaryRow(t *testing.T) {
 	if got := strings.Count(plain, `echo "Hello from Snow!"`); got != 1 {
 		t.Fatalf("bash command transcript rows = %d, want 1: %q", got, plain)
 	}
-	for _, want := range []string{`✓ echo "Hello from Snow!" · 374ms`, "shell output"} {
+	for _, want := range []string{`✓ bash echo "Hello from Snow!"  374ms`, "shell output"} {
 		if !strings.Contains(plain, want) {
 			t.Fatalf("bash summary missing %q: %q", want, plain)
 		}
@@ -536,7 +536,7 @@ func TestModelProcessToolUsesSingleCompletedLifecycleRow(t *testing.T) {
 	if got := strings.Count(plain, "process_start"); got != 1 {
 		t.Fatalf("process lifecycle rows = %d, want 1: %q", got, plain)
 	}
-	for _, want := range []string{"✔ process_start  (79ms)", `"process_id":"proc-1"`} {
+	for _, want := range []string{"✓ process_start  79ms", `"process_id":"proc-1"`} {
 		if !strings.Contains(plain, want) {
 			t.Fatalf("completed process card missing %q: %q", want, plain)
 		}
@@ -697,7 +697,7 @@ func TestModelStreamingDeliveredAsMessages(t *testing.T) {
 	_, _ = m.Update(got)
 	m.flushTranscriptImmediately()
 	plain := stripANSI(m.viewContent())
-	if !strings.Contains(plain, "think: step one step two") {
+	if !strings.Contains(plain, "✻ step one step two") {
 		t.Fatalf("thinking delta not rendered: %q", plain)
 	}
 	if !strings.Contains(plain, "Hello world") || !strings.Contains(plain, "line2") || strings.Contains(plain, "assistant:") {
@@ -732,7 +732,7 @@ func TestModelThinkingOnlyTurn(t *testing.T) {
 	m.handleAgentEvent(protocol.AgentEvent{Type: protocol.EvTurnDone})
 
 	view := stripANSI(m.viewContent())
-	if !strings.Contains(view, "think: let me think") {
+	if !strings.Contains(view, "✻ let me think") {
 		t.Fatalf("thinking-only turn not rendered: %q", view)
 	}
 }
@@ -748,7 +748,7 @@ func TestModelThinkingStreamsAndFinalizesMarkdown(t *testing.T) {
 	m.handleAgentEvent(protocol.AgentEvent{Type: protocol.EvThinkingDelta, Text: "**Inspecting repository**"})
 	first := m.renderThinkingBody(m.thinkingBuf.String())
 	firstPlain := stripANSI(first)
-	if !strings.Contains(firstPlain, "think: Inspecting repository") || strings.Contains(firstPlain, "**") {
+	if !strings.Contains(firstPlain, "✻ Inspecting repository") || strings.Contains(firstPlain, "**") {
 		t.Fatalf("styled first reasoning delta = %q", firstPlain)
 	}
 	if strings.TrimRight(firstPlain, " \t\n") != firstPlain {

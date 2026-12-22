@@ -477,6 +477,14 @@ func (m *Model) selectedTranscriptText() string {
 		line := lines[row]
 		start, end := transcriptSelectionColumns(line, row, selection)
 		text := xansi.Strip(xansi.Cut(line, start, end))
+		if start == 0 {
+			// The gutter and message bar are layout, not copied text.
+			if rest, ok := strings.CutPrefix(text, userBar+" "); ok {
+				text = rest
+			} else {
+				text = strings.TrimPrefix(text, gutter)
+			}
+		}
 		selected = append(selected, strings.TrimRight(text, " \t"))
 	}
 	return strings.Join(selected, "\n")

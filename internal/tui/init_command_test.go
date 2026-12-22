@@ -20,7 +20,7 @@ func TestInitCommandStartsProjectInitializationTurn(t *testing.T) {
 		t.Fatal("/init did not start an agent turn")
 	}
 	transcript := stripANSI(strings.Join(m.lines, "\n"))
-	if !strings.Contains(transcript, "› /init") {
+	if !strings.Contains(transcript, "▌ /init") {
 		t.Fatalf("live transcript = %q", transcript)
 	}
 	if strings.Contains(transcript, "Follow this workflow exactly") {

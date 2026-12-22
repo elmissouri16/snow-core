@@ -6,13 +6,14 @@ import (
 	"errors"
 	"fmt"
 	"slices"
+	"strconv"
 	"strings"
 	"time"
 	"unicode"
 	"unicode/utf8"
 
 	tea "charm.land/bubbletea/v2"
-	"charm.land/lipgloss/v2"
+	xansi "github.com/charmbracelet/x/ansi"
 
 	"github.com/elmissouri16/snow-core/internal/session"
 	publicmcp "github.com/elmissouri16/snow-core/pkg/mcp"
@@ -98,7 +99,11 @@ func renderEditDiff(output string, width int) string {
 	if len(lines) > 80 {
 		lines = append(lines[:80], "... [diff preview truncated]")
 	}
-	maxWidth := max(width-2, 20)
+	// The row above already names the file.
+	lines = slices.DeleteFunc(lines, func(line string) bool {
+		return strings.HasPrefix(line, "--- ") || strings.HasPrefix(line, "+++ ")
+	})
+	maxWidth := max(width-8, 20)
 	for i, line := range lines {
 		line = truncateRunes(line, maxWidth)
 		switch {
@@ -109,6 +114,7 @@ func renderEditDiff(output string, width int) string {
 		default:
 			lines[i] = styleHeaderDim.Render(line)
 		}
+		lines[i] = styleSep.Render("  │ ") + lines[i]
 	}
 	return strings.Join(lines, "\n")
 }
@@ -143,57 +149,110 @@ func compactBashCommand(command string) string {
 	return strings.TrimSpace(command)
 }
 
-func (m *Model) renderBashSummary(command, duration, message string, isError bool) string {
-	symbol := "✓"
-	symbolStyle := styleDiffAdd
-	if isError {
-		symbol = "✕"
-		symbolStyle = styleError
-	}
-
-	command = compactBashCommand(command)
-	if command == "" {
-		command = "bash"
-	}
-	durationTail := ""
-	if duration != "" {
-		durationTail = " · " + duration
-	}
-	errorTail := ""
-	if isError && message != "" {
-		message = compactBashCommand(message)
-		if message != "" {
-			errorTail = " · " + message
+func toolRowText(toolName, message string) (name, detail string) {
+	name = sanitizeToolPreview(toolName, 120)
+	if message = strings.TrimSpace(message); message != "" && message != "running" {
+		if toolName == "bash" {
+			detail = compactBashCommand(message)
+		} else {
+			detail = sanitizeToolPreview(message, 500)
 		}
 	}
+	if len(name) < 4 {
+		name += "    "[len(name):]
+	}
+	return name, detail
+}
 
+// renderToolRow keeps a finished call to one line, with any error below it.
+// Only the mark is colored, so ordinary activity does not read as a warning.
+func (m *Model) renderToolRow(toolName, message, meta, failure string, isError bool) string {
+	symbol, symbolPaint := "✓", paintOK
+	if isError {
+		symbol, symbolPaint = "✕", paintError
+	}
+	name, detail := toolRowText(toolName, message)
 	width := m.transcript.Width()
 	if width <= 0 {
 		width = m.width
 	}
-	if width > 0 {
-		// Keep the status and elapsed time visible. Error text receives a bounded
-		// share so the model-issued command remains identifiable on the same row.
-		if errorTail != "" {
-			messageBudget := max(12, width/3)
-			message = truncateRunes(message, messageBudget)
-			errorTail = " · " + message
-		}
-		available := width - lipgloss.Width(symbol+" "+durationTail+errorTail) - 1
-		if available <= 0 {
-			available = 1
-		}
-		command = truncateRunes(command, available)
+	width -= len(gutter)
+	if width > 0 && detail != "" {
+		// Mark, the spaces between parts and one spare cell take six.
+		available := width - xansi.StringWidth(name) - xansi.StringWidth(meta) - 6
+		detail = truncateRunes(detail, max(12, available))
 	}
+	parts := [...]string{symbolPaint.line(symbol), " ", paintName.line(name), "", "", ""}
+	if detail != "" {
+		parts[3] = " " + paintDetail.line(detail)
+	}
+	if meta != "" {
+		parts[4] = "  " + paintMeta.line(meta)
+	}
+	if failure != "" {
+		failure = sanitizeToolPreview(compactBashCommand(failure), 700)
+		parts[5] = "\n" + paintError.line("  │ "+failure)
+	}
+	return strings.Join(parts[:], "")
+}
 
-	line := symbolStyle.Render(symbol) + " " + styleTool.Render(command)
-	if durationTail != "" {
-		line += styleHeaderDim.Render(durationTail)
+func formatToolDuration(milliseconds int64) string {
+	switch {
+	case milliseconds <= 0:
+		return ""
+	case milliseconds < 1000:
+		return fmt.Sprintf("%dms", milliseconds)
+	case milliseconds < 60_000:
+		return fmt.Sprintf("%.1fs", float64(milliseconds)/1000)
 	}
-	if errorTail != "" {
-		line += styleError.Render(errorTail)
+	return formatRunElapsed(time.Duration(milliseconds) * time.Millisecond)
+}
+
+// toolOutputSummary counts what a call returned. Reads and searches show only
+// the count: their output is for the model and would bury the answer.
+func toolOutputSummary(toolName, output string) (summary string, collapsed bool) {
+	if toolHasDiffPreview(toolName, output) {
+		added, removed := 0, 0
+		for line := range strings.SplitSeq(output, "\n") {
+			switch {
+			case strings.HasPrefix(line, "+++ "), strings.HasPrefix(line, "--- "):
+			case strings.HasPrefix(line, "+"):
+				added++
+			case strings.HasPrefix(line, "-"):
+				removed++
+			}
+		}
+		return "+" + strconv.Itoa(added) + " −" + strconv.Itoa(removed), false
 	}
-	return line
+	noun := "result"
+	switch toolName {
+	case "read":
+		noun = "line"
+	case "grep", "glob":
+	default:
+		return "", false
+	}
+	output = strings.Trim(output, "\n")
+	if strings.HasPrefix(output, "no matches for ") || strings.HasPrefix(output, "no files match ") {
+		return "no matches", true
+	}
+	count, partial := 0, false
+	for line := range strings.SplitSeq(output, "\n") {
+		switch {
+		case strings.Contains(line, "output truncated]"), strings.Contains(line, "preview truncated]"), strings.HasPrefix(line, "[max matches reached"):
+			partial = true
+		case output != "":
+			count++
+		}
+	}
+	more := ""
+	if partial {
+		more = "+"
+	}
+	if count != 1 || partial {
+		noun += "s"
+	}
+	return strconv.Itoa(count) + more + " " + noun, true
 }
 
 // sanitizeTerminalText removes terminal controls from untrusted text while

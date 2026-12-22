@@ -55,10 +55,10 @@ func TestBuiltInThemeChoices(t *testing.T) {
 
 func TestBuiltInThemeUserSurfacesArePaletteSpecific(t *testing.T) {
 	want := map[string]config.AdaptiveColor{
-		"default": {Light: "#D0DCE8", Dark: "#3A4656"},
-		"frost":   {Light: "#CDE6EA", Dark: "#294957"},
-		"ember":   {Light: "#EAD8C8", Dark: "#564033"},
-		"aurora":  {Light: "#DED3EB", Dark: "#493A5C"},
+		"default": {Light: "#D7DEE6", Dark: "#242C39"},
+		"frost":   {Light: "#D3E1E4", Dark: "#1E2E37"},
+		"ember":   {Light: "#E4DBD1", Dark: "#312A25"},
+		"aurora":  {Light: "#E2DCEB", Dark: "#2E283F"},
 	}
 	for name, wantBackground := range want {
 		theme, err := makeTUITheme(name)
@@ -192,8 +192,8 @@ func TestMarkdownStylesUseSemanticThemeColors(t *testing.T) {
 	if got := dereferenceString(style.H1.Color); got != "#FDBA74" {
 		t.Fatalf("markdown heading=%q want #FDBA74", got)
 	}
-	if got := dereferenceString(style.Code.Color); got != "#FDE047" {
-		t.Fatalf("markdown code=%q want #FDE047", got)
+	if got := dereferenceString(style.Code.Color); got != "#F5D0A9" {
+		t.Fatalf("markdown code=%q want #F5D0A9", got)
 	}
 	thinking := markdownStyleForTheme(theme, true, true)
 	if got := dereferenceString(thinking.Paragraph.Color); got != "#B8A99A" {

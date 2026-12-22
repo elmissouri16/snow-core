@@ -1,6 +1,7 @@
 package tui
 
 import (
+	"slices"
 	"strings"
 	"unicode"
 	"unicode/utf8"
@@ -39,7 +40,10 @@ func referenceOriginalDiff(output string, width int) string {
 	if len(lines) > 80 {
 		lines = append(lines[:80], "... [diff preview truncated]")
 	}
-	maxWidth := max(width-2, 20)
+	lines = slices.DeleteFunc(lines, func(line string) bool {
+		return strings.HasPrefix(line, "--- ") || strings.HasPrefix(line, "+++ ")
+	})
+	maxWidth := max(width-8, 20)
 	for i, line := range lines {
 		line = referenceOriginalTruncate(line, maxWidth)
 		switch {
@@ -50,6 +54,7 @@ func referenceOriginalDiff(output string, width int) string {
 		default:
 			lines[i] = styleHeaderDim.Render(line)
 		}
+		lines[i] = styleSep.Render("  │ ") + lines[i]
 	}
 	return strings.Join(lines, "\n")
 }

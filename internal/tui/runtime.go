@@ -466,7 +466,13 @@ func (m *Model) commitInlineHistory() tea.Cmd {
 		)
 		m.inlineHeaderPending = false
 	}
-	segments = append(segments, m.lines[start:end]...)
+	if start < end {
+		previous := ""
+		if start > 0 {
+			previous = m.lines[start-1]
+		}
+		segments = append(segments, layoutTranscript(previous, m.lines[start:end], m.transcript.Width(), wrapUnpadded))
+	}
 	generation := m.inlinePrintGeneration
 	m.inlinePrintInFlight = true
 	m.inlinePrintEnd = end

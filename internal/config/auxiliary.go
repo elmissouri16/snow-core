@@ -42,6 +42,7 @@ type ThemeColors struct {
 	Success        AdaptiveColor `yaml:"success" json:"success"`
 	Separator      AdaptiveColor `yaml:"separator" json:"separator"`
 	UserBackground AdaptiveColor `yaml:"user_background" json:"user_background"`
+	Code           AdaptiveColor `yaml:"code" json:"code"`
 }
 
 // ThemeFile is the versioned custom theme format.
@@ -397,7 +398,7 @@ func validateTheme(t ThemeFile) error {
 	if !IsBuiltInTUITheme(t.Extends) {
 		return fmt.Errorf("theme extends unsupported built-in %q", t.Extends)
 	}
-	pairs := []AdaptiveColor{t.Colors.Accent, t.Colors.Muted, t.Colors.Foreground, t.Colors.Warning, t.Colors.Error, t.Colors.Success, t.Colors.Separator, t.Colors.UserBackground}
+	pairs := []AdaptiveColor{t.Colors.Accent, t.Colors.Muted, t.Colors.Foreground, t.Colors.Warning, t.Colors.Error, t.Colors.Success, t.Colors.Separator, t.Colors.UserBackground, t.Colors.Code}
 	for _, pair := range pairs {
 		if err := validateColor(pair.Light); err != nil {
 			return err

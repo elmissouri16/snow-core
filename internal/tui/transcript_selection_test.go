@@ -3,7 +3,6 @@ package tui
 import (
 	"context"
 	"errors"
-	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -21,7 +20,11 @@ func newTranscriptSelectionTestModel(t *testing.T, lines []string) *Model {
 	m.app.Cfg.TUI.Mouse = true
 	m.width, m.height = 32, 12
 	m.layout()
-	m.lines = slices.Clone(lines)
+	// One entry without the gutter keeps the rows and columns these tests use.
+	m.lines = nil
+	if len(lines) > 0 {
+		m.lines = []string{userMark + strings.Join(lines, "\n")}
+	}
 	m.transcriptBaseDirty = true
 	m.transcriptDirty = true
 	m.refreshTranscriptForced()

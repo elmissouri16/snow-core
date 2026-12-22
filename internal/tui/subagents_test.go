@@ -123,7 +123,7 @@ func TestLiveSubagentTerminalStatusAddsLifecycleRow(t *testing.T) {
 	m.handleAgentEvent(protocol.AgentEvent{
 		Type: protocol.EvSubagentStatus, Agent: state.Agent.Clone(), Subagent: state,
 	})
-	if len(m.lines) != 1 || !strings.Contains(stripANSI(m.lines[0]), "agent /root/live completed") {
+	if len(m.lines) != 1 || !strings.Contains(stripANSI(m.lines[0]), "agent /root/live · completed") {
 		t.Fatalf("live lifecycle rows=%q", m.lines)
 	}
 }
@@ -134,7 +134,7 @@ func TestSuccessfulSpawnUsesSingleLifecycleRow(t *testing.T) {
 	m.handleAgentEvent(protocol.AgentEvent{Type: protocol.EvToolStart, ToolName: "spawn_agent"})
 	m.handleAgentEvent(protocol.AgentEvent{Type: protocol.EvSubagentStarted, Agent: ref})
 	m.handleAgentEvent(protocol.AgentEvent{Type: protocol.EvToolEnd, ToolName: "spawn_agent", ToolOutput: `{"status":"queued"}`})
-	if len(m.lines) != 1 || !strings.Contains(stripANSI(m.lines[0]), "agent /root/count started (general)") {
+	if len(m.lines) != 1 || !strings.Contains(stripANSI(m.lines[0]), "agent /root/count · general started") {
 		t.Fatalf("spawn transcript rows=%d lines=%q", len(m.lines), m.lines)
 	}
 }

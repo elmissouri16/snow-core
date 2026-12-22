@@ -11,6 +11,11 @@ import (
 // v2 WrapWriter's per-byte interface writes. Each row owns its SGR/link state so
 // viewport slices and selection overlays cannot lose or leak terminal styling.
 func wrapTranscript(text string, width int) string {
+	return wrapTranscriptIndented(text, width, "")
+}
+
+// wrapTranscriptIndented starts every row with indent, outside width.
+func wrapTranscriptIndented(text string, width int, indent string) string {
 	text = strings.ReplaceAll(text, "\t", "    ")
 	text = strings.ReplaceAll(text, "\r\n", "\n")
 	text = isolateTranscriptRows(ansi.Wrap(text, width, ""))
@@ -21,13 +26,14 @@ func wrapTranscript(text string, width int) string {
 	}
 	spaces := strings.Repeat(" ", width)
 	var out strings.Builder
-	out.Grow(len(text))
+	out.Grow(len(text) + len(indent)*(strings.Count(text, "\n")+1))
 	first := true
 	for line := range strings.SplitSeq(text, "\n") {
 		if !first {
 			out.WriteByte('\n')
 		}
 		first = false
+		out.WriteString(indent)
 		out.WriteString(line)
 		out.WriteString(spaces[:width-lineCellWidth(line)])
 	}
