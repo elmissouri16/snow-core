@@ -4,9 +4,13 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"io"
 	"net/http"
 	"net/http/httptest"
+	"strings"
+	"syscall"
 	"testing"
+	"testing/iotest"
 	"time"
 
 	"github.com/elmissouri16/snow-core/internal/auth"
@@ -59,5 +63,36 @@ func TestChatKeepsPaymentLimitTerminal(t *testing.T) {
 	}
 	if _, ok := providerpkg.RetryAdviceFor(event.Err); ok {
 		t.Fatal("payment limit was retryable")
+	}
+}
+
+func TestReadSSEClassifiesFailedReads(t *testing.T) {
+	const text = "data: {\"choices\":[{\"delta\":{\"content\":\"partial\"}}]}\n\n"
+	const finish = "data: {\"choices\":[{\"delta\":{},\"finish_reason\":\"stop\"}]}\n\n"
+	for _, tc := range []struct {
+		name  string
+		wire  string
+		err   error
+		want  protocol.StreamEventType
+		retry bool
+	}{
+		{"reset between lines", text, syscall.ECONNRESET, protocol.EvStreamError, true},
+		{"reset inside a line", text + "data: {\"choi", syscall.ECONNRESET, protocol.EvStreamError, true},
+		{"idle inside a line", text + "data: {\"choi", providerpkg.ErrStreamIdle, protocol.EvStreamError, true},
+		{"reset after finish reason", text + finish, syscall.ECONNRESET, protocol.EvStreamDone, false},
+		{"oversized line", text + "data: " + strings.Repeat("x", maxSSELineBytes), io.EOF, protocol.EvStreamError, false},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			s := newStream(t.Context(), 4, nil, ProviderID, "")
+			body := io.MultiReader(strings.NewReader(tc.wire), iotest.ErrReader(tc.err))
+			go s.readSSE(&http.Response{Body: io.NopCloser(body)})
+			events := drain(t, s, t.Context())
+			if len(events) != 2 || events[0].Type != protocol.EvStreamTextDelta || events[1].Type != tc.want {
+				t.Fatalf("events=%+v", events)
+			}
+			if advice, ok := providerpkg.RetryAdviceFor(events[1].Err); ok != tc.retry || ok && advice.Kind != providerpkg.RetryTransient {
+				t.Fatalf("err=%v advice=%+v retryable=%v, want %v", events[1].Err, advice, ok, tc.retry)
+			}
+		})
 	}
 }

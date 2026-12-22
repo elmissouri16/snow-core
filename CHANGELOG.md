@@ -5,6 +5,12 @@ also include the generated GitHub comparison for the tagged commit.
 
 ## [Unreleased]
 
+### Fixed
+
+- A connection that drops during an answer is retried instead of ending the turn
+  with `SSE line exceeds limit or is unreadable`. This affected OpenCode Go,
+  OpenCode Zen, and OpenAI-compatible providers, and sometimes ChatGPT.
+
 ## [0.1.0-alpha.12] - 2026-12-20
 
 This alpha fixes OpenCode Go's model list and makes Snow quicker to start,

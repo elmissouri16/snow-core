@@ -205,11 +205,14 @@ func (s *stream) readSSE(resp *http.Response) {
 
 	for {
 		line, err := readBoundedSSELine(r, maxSSELineBytes)
-		if err != nil && !errors.Is(err, io.EOF) && !errors.Is(err, providerpkg.ErrStreamIdle) {
-			markError(protocol.StreamEvent{Type: protocol.EvStreamError, Err: fmt.Errorf("%s: SSE line exceeds limit or is unreadable: %w", s.provider, err)})
+		if errors.Is(err, errSSELineTooLong) {
+			markError(protocol.StreamEvent{Type: protocol.EvStreamError, Err: fmt.Errorf("%s: %w", s.provider, err)})
 			return
 		}
 		line = bytes.TrimSpace(line)
+		if err != nil && !errors.Is(err, io.EOF) && !isDoneLine(line) {
+			line = nil // the failed read may have cut this line short
+		}
 		if len(line) > 0 {
 			stop := s.handleLine(line, &eventName, accums, &order, &finish, &terminalObserved, markError)
 			if stop {
@@ -217,34 +220,38 @@ func (s *stream) readSSE(resp *http.Response) {
 				return
 			}
 		}
-		if errors.Is(err, providerpkg.ErrStreamIdle) {
-			cause := fmt.Errorf("%s: stream idle timeout: %w", s.provider, err)
-			markError(protocol.StreamEvent{Type: protocol.EvStreamError, Err: &providerpkg.AdvisedError{Err: cause, Advice: providerpkg.RetryAdvice{Kind: providerpkg.RetryTransient}}})
+		if err == nil {
+			continue
+		}
+		select {
+		case <-s.done:
+			return // user closed the stream; not an error
+		default:
+		}
+		if s.reqCtx.Err() != nil {
+			return // cancellation; the agent checks its own context
+		}
+		if terminalObserved {
+			sendDone() // the answer is complete, however the connection ended
 			return
 		}
-		if err != nil {
-			if errors.Is(err, io.EOF) {
-				if terminalObserved {
-					sendDone()
-				} else {
-					cause := fmt.Errorf("%s: stream truncated before terminal event", s.provider)
-					markError(protocol.StreamEvent{Type: protocol.EvStreamError, Err: &providerpkg.AdvisedError{Err: cause, Advice: providerpkg.RetryAdvice{Kind: providerpkg.RetryTransient}}})
-				}
-				return
-			}
-			select {
-			case <-s.done:
-				return // user closed the stream; not an error
-			default:
-			}
-			if s.reqCtx.Err() != nil {
-				return // cancellation; Next() surfaces ctx.Err()
-			}
-			cause := fmt.Errorf("%s: stream read failed: %w", s.provider, err)
-			markError(protocol.StreamEvent{Type: protocol.EvStreamError, Err: &providerpkg.AdvisedError{Err: cause, Advice: providerpkg.RetryAdvice{Kind: providerpkg.RetryTransient}}})
-			return
+		var cause error
+		switch {
+		case errors.Is(err, io.EOF):
+			cause = fmt.Errorf("%s: stream truncated before terminal event", s.provider)
+		case errors.Is(err, providerpkg.ErrStreamIdle):
+			cause = fmt.Errorf("%s: stream idle timeout: %w", s.provider, err)
+		default:
+			cause = fmt.Errorf("%s: stream read failed: %w", s.provider, err)
 		}
+		markError(protocol.StreamEvent{Type: protocol.EvStreamError, Err: &providerpkg.AdvisedError{Err: cause, Advice: providerpkg.RetryAdvice{Kind: providerpkg.RetryTransient}}})
+		return
 	}
+}
+
+func isDoneLine(line []byte) bool {
+	data, ok := bytes.CutPrefix(line, []byte("data:"))
+	return ok && bytes.Equal(bytes.TrimSpace(data), []byte("[DONE]"))
 }
 
 // handleLine returns true when the stream should stop (e.g. after [DONE]).
@@ -427,10 +434,12 @@ func (s *stream) processChunk(chunk openAIChunk, accums map[int]*toolCallAccum, 
 	return nil
 }
 
+var errSSELineTooLong = errors.New("SSE line exceeds limit")
+
 func readBoundedSSELine(reader *bufio.Reader, maxBytes int) ([]byte, error) {
 	part, err := reader.ReadSlice('\n')
 	if len(part) > maxBytes {
-		return nil, fmt.Errorf("line exceeds %d bytes", maxBytes)
+		return nil, fmt.Errorf("%w: %d bytes", errSSELineTooLong, maxBytes)
 	}
 	if err != bufio.ErrBufferFull {
 		// The borrowed reader buffer remains valid until the next read, and the
@@ -441,7 +450,7 @@ func readBoundedSSELine(reader *bufio.Reader, maxBytes int) ([]byte, error) {
 	for {
 		part, err = reader.ReadSlice('\n')
 		if len(line)+len(part) > maxBytes {
-			return nil, fmt.Errorf("line exceeds %d bytes", maxBytes)
+			return nil, fmt.Errorf("%w: %d bytes", errSSELineTooLong, maxBytes)
 		}
 		line = append(line, part...)
 		if err != bufio.ErrBufferFull {

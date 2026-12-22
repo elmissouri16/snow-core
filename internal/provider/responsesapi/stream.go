@@ -194,6 +194,9 @@ func (s *codexStream) read() {
 		clear(event)
 		if err := json.Unmarshal(payload, &event); err != nil {
 			reset()
+			if scanner.Err() != nil {
+				return false // a failed read cut the event short; reported below
+			}
 			s.send(protocol.StreamEvent{Type: protocol.EvStreamError, Err: fmt.Errorf("%s: invalid SSE event: %w", s.provider, err)})
 			return true
 		}

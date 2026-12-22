@@ -1,5 +1,15 @@
 # Known bugs
 
+## BUG-283: A dropped connection ends the turn instead of being retried
+
+- **Status:** Resolved — verified by simulating connection resets.
+- **Severity:** High
+- **Surface:** Streaming for OpenCode Go, OpenCode Zen, and OpenAI-compatible Chat Completions (`internal/provider/opencodego/stream.go`); also the Responses parser (`internal/provider/responsesapi/stream.go`).
+- **Evidence:** A turn over ACP stopped with `SSE line exceeds limit or is unreadable: ... connection reset by peer`. The check for oversized lines also caught every network read error, so the retryable branch below it never ran. In both parsers, a connection lost in the middle of a line was reported as malformed data, which is not retried either.
+- **Impact:** One network drop during an answer ended the turn on every surface.
+- **Resolution:** Failed reads are retryable, and a line they cut short is ignored. In Chat Completions, an answer that already sent its finish reason counts as complete. Oversized lines still fail without a retry.
+- **Verification:** `TestReadSSEClassifiesFailedReads` and `TestStreamResetInsideEventIsRetryable`; both fail without the fix.
+
 ## BUG-282: OpenCode Go models disappear or lose their thinking levels
 
 - **Status:** Resolved — verified against the live model list.

@@ -7,7 +7,9 @@ import (
 	"io"
 	"net/http"
 	"strings"
+	"syscall"
 	"testing"
+	"testing/iotest"
 
 	providerpkg "github.com/elmissouri16/snow-core/internal/provider"
 	"github.com/elmissouri16/snow-core/pkg/protocol"
@@ -33,6 +35,18 @@ func TestStreamIdleDoesNotParseOrExposePartialEvent(t *testing.T) {
 	responseErr, ok := errors.AsType[*ResponseError](event.Err)
 	if !ok || responseErr.Code != "stream_idle" || strings.Contains(event.Err.Error(), "private partial") {
 		t.Fatalf("stream error=%v", event.Err)
+	}
+}
+
+func TestStreamResetInsideEventIsRetryable(t *testing.T) {
+	body := io.MultiReader(strings.NewReader(`data: {"type":"response.output_te`), iotest.ErrReader(syscall.ECONNRESET))
+	stream := NewStreamWithIdleTimeout(t.Context(), &http.Response{Body: io.NopCloser(body)}, "test", -1)
+	event, err := stream.Next(t.Context())
+	if err != nil || event.Type != protocol.EvStreamError {
+		t.Fatalf("event=%+v err=%v", event, err)
+	}
+	if advice, ok := providerpkg.RetryAdviceFor(event.Err); !ok || advice.Kind != providerpkg.RetryTransient {
+		t.Fatalf("err=%v advice=%+v retryable=%v", event.Err, advice, ok)
 	}
 }
 
