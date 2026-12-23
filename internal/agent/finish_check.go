@@ -8,12 +8,16 @@ import (
 
 const finishCheckText = "You are about to finish, but no command has succeeded since your last file change. Compare the work with every requirement in the user's request. Run the most relevant check available (tests, a build, or the changed code itself) and fix anything that fails. If no check applies, say why in one sentence. Then give your complete final answer without mentioning this reminder."
 
-// finishCheck tracks whether a turn's file changes were followed by a
-// successful command. It asks at most once per user instruction.
+// finishCheck holds what can keep a turn going after the model stops, reset for
+// each user instruction. It asks at most once to verify file changes with a
+// successful command, and counts continuations of cut-off responses.
 type finishCheck struct {
 	unverified bool
 	asked      bool
 	pending    bool
+
+	continuations int
+	cutOff        bool
 }
 
 func (a *Agent) observeFinishCheck(name string, out []protocol.ContentBlock, isError bool) {

@@ -14,11 +14,17 @@ also include the generated GitHub comparison for the tagged commit.
   own answer to an earlier task, as its result. Failed tasks are labeled.
 - `spawn_agent` shows the model each configured role with its description, and
   accepts the `xhigh`, `max`, and `ultra` reasoning efforts.
+- A shell command that times out or is cancelled returns what it had printed,
+  and capped output keeps its end as well as its start.
+- A response cut off by the model's output limit is continued, up to three times,
+  instead of ending the turn as if finished.
 - The model reads new tool results up to the inline limit (16 KiB by default).
   Results over 8 KiB were cut to about 5 KiB before it saw them.
 
 ### Changed
 
+- The built-in system prompt now gives working guidance, and requests tell the
+  model its working directory, operating system, date, Git branch, and name.
 - Subagents now start without the parent conversation unless `fork_turns` asks
   for it. This applies to the model tool, RPC, SDK, and plugins.
 - The terminal subagent inspector stops the selected child with `x` and shows

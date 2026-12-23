@@ -672,6 +672,13 @@ func (a *Agent) run(ctx context.Context) error {
 			// not finished until the reminder has been answered.
 			naturalStop = false
 		}
+		if stop == protocol.StopLength {
+			if canContinue && a.requestLengthContinue() {
+				naturalStop = false
+			} else {
+				a.publish(protocol.AgentEvent{Type: protocol.EvError, Message: lengthExhaustedMessage})
+			}
+		}
 		queued, ok, limited := a.takeQueuedInput(naturalStop, canContinue)
 		if limited {
 			a.publish(protocol.AgentEvent{Type: protocol.EvError, Message: "max turns reached"})

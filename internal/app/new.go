@@ -670,6 +670,7 @@ func New(ctx context.Context, opts Options) (result *App, retErr error) {
 	}
 	loader := ctxpkg.NewLoader(cfg.ContextCapBytes, false)
 	assembly := loader.Assemble(absCWD, preamble, opts.AppendSystemPrompt)
+	assembly.Sections = append(assembly.Sections, ctxpkg.Section{Title: "Environment", Content: environmentFacts(absCWD, time.Now())})
 	projectBasePrompt := assembly.Render()
 	rootSystemPrompt := projectBasePrompt
 	if mcpManager != nil {

@@ -172,6 +172,10 @@ func (a *Agent) systemPromptForToolsAndSkills(schemas []protocol.ToolSchema, act
 			base += "\n\n" + strings.TrimSpace(fragment.Text)
 		}
 	}
+	// Stable until the user switches models.
+	if model := a.Model(); model.ID != "" && a.opts.SystemPrompt != "" {
+		base += "\n\nYou are running as model " + model.Provider + "/" + model.ID + "."
+	}
 	if mode == protocol.ModePlan {
 		base += "\n\n<collaboration_mode>\n" + planpkg.Instructions + "\n</collaboration_mode>"
 	} else {

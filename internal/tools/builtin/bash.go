@@ -7,6 +7,7 @@ import (
 	"errors"
 	"fmt"
 	"os/exec"
+	"slices"
 	"strings"
 	"time"
 	"unicode/utf8"
@@ -152,7 +153,6 @@ func (b *Bash) Run(ctx context.Context, args json.RawMessage, host tools.ToolHos
 	if cap <= 0 {
 		cap = DefaultMaxOutputBytes
 	}
-	// Buffer with a small headroom so we can append the truncation marker.
 	limited := &limitedBuffer{cap: cap}
 	cmd.Stdout = limited
 	cmd.Stderr = limited
@@ -162,21 +162,18 @@ func (b *Bash) Run(ctx context.Context, args json.RawMessage, host tools.ToolHos
 		err = cmd.Wait()
 	}
 
-	output := sanitizeBoundedUTF8(limited.buf, cap)
-	if limited.truncated {
-		output += "\n... [output truncated]"
-	}
+	output := limited.text()
 
 	if err != nil {
 		// A timeout or cancellation takes precedence over exit-code reporting.
 		if runCtx.Err() != nil {
 			if ctx.Err() != nil {
-				return tools.ErrorResult(fmt.Errorf("bash: command cancelled: %w", ctx.Err())), nil
+				return tools.ErrorResult(fmt.Errorf("bash: command cancelled: %w%s", ctx.Err(), partialOutput(output))), nil
 			}
-			return tools.ErrorResult(fmt.Errorf("bash: command timed out after %s", timeout)), nil
+			return tools.ErrorResult(fmt.Errorf("bash: command timed out after %s%s", timeout, partialOutput(output))), nil
 		}
 		if errors.Is(err, exec.ErrWaitDelay) {
-			return tools.ErrorResult(fmt.Errorf("bash: command exited but descendant output remained open for %s", cmd.WaitDelay)), nil
+			return tools.ErrorResult(fmt.Errorf("bash: command exited but descendant output remained open for %s%s", cmd.WaitDelay, partialOutput(output))), nil
 		}
 		// A non-zero exit code is normal tool feedback, not a tool error.
 		if exitErr, ok := err.(*exec.ExitError); ok {
@@ -209,25 +206,61 @@ func sanitizeBoundedUTF8(data []byte, maxBytes int) string {
 	return truncateRunes(value, maxBytes)
 }
 
-// limitedBuffer caps writes at cap bytes, tracking truncation.
+// partialOutput appends what a command printed before it was stopped.
+func partialOutput(output string) string {
+	if output == "" {
+		return ""
+	}
+	return "\nOutput before it stopped:\n" + output
+}
+
+// limitedBuffer keeps at most cap bytes: the first quarter and the latest rest.
+// Failures and summaries usually come last, so the tail gets the larger share.
 type limitedBuffer struct {
 	cap       int
-	buf       []byte
+	head      []byte
+	tail      []byte
 	truncated bool
 }
 
-// Write implements io.Writer.
+// Write implements io.Writer. It reports a full write so the command is not
+// stopped by output that is no longer kept.
 func (l *limitedBuffer) Write(p []byte) (int, error) {
-	remaining := l.cap - len(l.buf)
-	if remaining > 0 {
-		if len(p) > remaining {
-			l.buf = append(l.buf, p[:remaining]...)
-			l.truncated = true
-			return len(p), nil // report full write; consumer sees truncated content
-		}
-		l.buf = append(l.buf, p...)
-	} else if len(p) > 0 {
-		l.truncated = true
+	written := len(p)
+	if room := l.cap/4 - len(l.head); room > 0 {
+		n := min(room, len(p))
+		l.head = append(l.head, p[:n]...)
+		p = p[n:]
 	}
-	return len(p), nil
+	tailCap := l.cap - l.cap/4
+	if extra := len(p) - tailCap; extra > 0 {
+		l.truncated = true
+		p = p[extra:]
+	}
+	l.tail = append(l.tail, p...)
+	// Trim only once the tail has doubled, so copying stays linear.
+	if len(l.tail) > 2*tailCap {
+		l.truncated = true
+		l.tail = l.tail[:copy(l.tail, l.tail[len(l.tail)-tailCap:])]
+	}
+	return written, nil
+}
+
+// text renders the kept output as valid UTF-8 within cap, plus a marker where
+// bytes were left out.
+func (l *limitedBuffer) text() string {
+	head, tail, truncated := l.head, l.tail, l.truncated
+	if extra := len(tail) - (l.cap - l.cap/4); extra > 0 {
+		tail, truncated = tail[extra:], true
+	}
+	if !truncated {
+		return sanitizeBoundedUTF8(append(slices.Clone(head), tail...), l.cap)
+	}
+	// Drop a rune split by either cut.
+	for len(tail) > 0 && !utf8.RuneStart(tail[0]) {
+		tail = tail[1:]
+	}
+	return sanitizeBoundedUTF8(head, l.cap/4) +
+		"\n... [output truncated] ...\n" +
+		sanitizeBoundedUTF8(tail, l.cap-l.cap/4)
 }

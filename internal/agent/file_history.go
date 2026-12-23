@@ -81,6 +81,9 @@ func (a *Agent) oneTimeContext() []protocol.InternalContextFragment {
 	if a.finish.pending {
 		fragments = append(fragments, protocol.InternalContextFragment{Source: "finish-check", Text: finishCheckText})
 	}
+	if a.finish.cutOff {
+		fragments = append(fragments, protocol.InternalContextFragment{Source: "length-limit", Text: lengthContinueText})
+	}
 	return fragments
 }
 
@@ -88,5 +91,6 @@ func (a *Agent) oneTimeContextDelivered() {
 	a.mu.Lock()
 	a.rewindNote = ""
 	a.finish.pending = false
+	a.finish.cutOff = false
 	a.mu.Unlock()
 }

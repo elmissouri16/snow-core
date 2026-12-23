@@ -1,5 +1,25 @@
 # Known bugs
 
+## BUG-287: A response cut off by the output limit ends the turn as if finished
+
+- **Status:** Resolved — verified with a regression test.
+- **Severity:** Medium
+- **Surface:** Agent turn loop (`internal/agent/lifecycle_run.go`).
+- **Evidence:** A `length` stop without tool calls was handled like a normal stop, with no notice.
+- **Impact:** An unfinished answer or plan looked complete.
+- **Resolution:** The turn continues up to three times per user instruction, then reports that the response may be incomplete.
+- **Verification:** `TestCutOffResponseIsContinuedAFewTimes`.
+
+## BUG-286: Shell output is lost on timeout, and capped output drops the end
+
+- **Status:** Resolved — verified with a regression test.
+- **Severity:** High
+- **Surface:** `bash` tool (`internal/tools/builtin/bash.go`).
+- **Evidence:** A timed-out or cancelled command returned only that fact. Output over the cap kept the first bytes and discarded the rest.
+- **Impact:** The model lost test failures and summaries, which usually come last, and could not tell why a command hung.
+- **Resolution:** Stopped commands return their partial output, and capped output keeps the first quarter and the latest three quarters.
+- **Verification:** `TestLimitedBufferKeepsStartAndEnd`.
+
 ## BUG-285: A failed subagent reports the parent's earlier answer as its own result
 
 - **Status:** Resolved — verified with a regression test.
