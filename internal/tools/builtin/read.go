@@ -1,11 +1,11 @@
 package builtin
 
 import (
-	"bufio"
 	"bytes"
 	"context"
 	"encoding/json"
 	jsonv2 "encoding/json/v2"
+	"errors"
 	"fmt"
 	"io"
 	"os"
@@ -19,6 +19,9 @@ import (
 type Read struct {
 	// MaxOutputBytes caps the returned file content. Defaults to 262144.
 	MaxOutputBytes int
+	// PageBytes, when set, keeps one result small enough to reach the model
+	// whole, so a long file is read in pages instead of losing its middle.
+	PageBytes int
 	// Guard confines file access; if nil the tool denies all paths.
 	Guard *PathGuard
 	// Editor supplies unsaved text.
@@ -30,6 +33,8 @@ const DefaultMaxOutputBytes = 262144
 
 // truncationMarker is appended when output exceeds the cap.
 const truncationMarker = "\n... [output truncated]"
+
+var errInvalidUTF8 = errors.New("not valid UTF-8 text")
 
 // NewRead returns a Read tool with defaults.
 func NewRead(guard *PathGuard) *Read {
@@ -47,7 +52,7 @@ type readArgs struct {
 func (r *Read) Schema() tools.ToolSchema {
 	return tools.ToolSchema{
 		Name:        "read",
-		Description: "Read bounded UTF-8 text from one exact regular file path within allowed roots. If the path is uncertain, use glob to discover filenames or grep to locate content first. A nonexistent path returns an error and is not created. Rejects invalid UTF-8 and files detected as binary by an initial NUL-byte probe; offset is a 1-based line number and limit is a maximum line count.",
+		Description: "Read bounded UTF-8 text from one exact regular file path within allowed roots. If the path is uncertain, use glob to discover filenames or grep to locate content first. A nonexistent path returns an error and is not created. Rejects invalid UTF-8 and files detected as binary by an initial NUL-byte probe; offset is a 1-based line number and limit is a maximum line count. Each line is shown as its number, a tab, then its text; the number and tab are not part of the file. A long file is returned in pages that say which offset comes next.",
 		Parameters: json.RawMessage(`{
   "type": "object",
   "required": ["path"],
@@ -140,33 +145,18 @@ func (r *Read) Run(ctx context.Context, args json.RawMessage, host tools.ToolHos
 		maxBytes = DefaultMaxOutputBytes
 	}
 
-	var content []byte
-	var truncated bool
-	if a.Offset == nil && a.Limit == nil {
-		// Read only enough to determine whether content exceeds the cap. A few
-		// extra bytes let truncateRunes back up from a split UTF-8 rune.
-		readLimit := max(maxBytes+utf8.UTFMax,
-			// integer overflow guard
-			maxBytes)
-		content, err = readUpTo(ctx, source, readLimit)
-		truncated = len(content) > maxBytes
-	} else {
-		content, truncated, err = readLineWindow(ctx, source, a.Offset, a.Limit, maxBytes)
+	if r.PageBytes > 0 {
+		maxBytes = min(maxBytes, r.PageBytes)
+	}
+
+	content, err := readLineWindow(ctx, source, a.Offset, a.Limit, maxBytes)
+	if errors.Is(err, errInvalidUTF8) {
+		return tools.ErrorResult(fmt.Errorf("read: %q is not valid UTF-8 text", a.Path)), nil
 	}
 	if err != nil {
 		return tools.ErrorResult(fmt.Errorf("read: %w", err)), nil
 	}
-	if truncated {
-		var valid bool
-		content, valid = validUTF8Prefix(content, maxBytes)
-		if !valid {
-			return tools.ErrorResult(fmt.Errorf("read: %q is not valid UTF-8 text", a.Path)), nil
-		}
-		content = append(content, truncationMarker...)
-	} else if !utf8.Valid(content) {
-		return tools.ErrorResult(fmt.Errorf("read: %q is not valid UTF-8 text", a.Path)), nil
-	}
-	return tools.TextResult(string(content)), nil
+	return tools.TextResult(content), nil
 }
 
 // binaryProbe checks only the first 8 KiB and leaves the file at an
@@ -218,91 +208,6 @@ func readUpTo(ctx context.Context, reader io.Reader, max int) ([]byte, error) {
 		}
 	}
 	return data, nil
-}
-
-// readLineWindow preserves the historical 1-based offset/limit behavior while
-// avoiding allocation for lines outside the requested window. ReadSlice keeps
-// even a single very long line bounded by the output budget.
-func readLineWindow(ctx context.Context, file io.Reader, offset, limit *int, maxBytes int) ([]byte, bool, error) {
-	start := 1
-	if offset != nil && *offset > 1 {
-		start = *offset
-	}
-	lineLimit := -1
-	if limit != nil && *limit >= 0 {
-		lineLimit = *limit
-	}
-	if lineLimit == 0 {
-		return nil, false, nil
-	}
-
-	reader := bufio.NewReaderSize(file, 32*1024)
-	var out bytes.Buffer
-	selected := 0
-	lineNo := 0
-	lineStarted := false
-	lineSelected := false
-	for {
-		if err := ctx.Err(); err != nil {
-			return nil, false, err
-		}
-		fragment, err := reader.ReadSlice('\n')
-		if len(fragment) == 0 && err == io.EOF && !lineStarted {
-			break
-		}
-		if !lineStarted {
-			lineStarted = true
-			lineSelected = lineNo+1 >= start && (lineLimit < 0 || selected < lineLimit)
-			if lineSelected && selected > 0 {
-				if out.Len() >= maxBytes {
-					// Keep one byte of lookahead so UTF-8 validation can distinguish
-					// a complete boundary from an incomplete final rune.
-					out.WriteByte('\n')
-					return out.Bytes(), true, nil
-				}
-				out.WriteByte('\n')
-			}
-		}
-
-		if lineSelected && len(fragment) > 0 {
-			body := fragment
-			if err != bufio.ErrBufferFull && body[len(body)-1] == '\n' {
-				body = body[:len(body)-1]
-			}
-			remaining := maxBytes - out.Len()
-			if len(body) > remaining {
-				lookahead := min(len(body), max(remaining, 0)+utf8.UTFMax)
-				if lookahead > 0 {
-					out.Write(body[:lookahead])
-				}
-				return out.Bytes(), true, nil
-			}
-			out.Write(body)
-		}
-
-		completeLine := err != bufio.ErrBufferFull
-		if completeLine {
-			if lineSelected {
-				selected++
-				if lineLimit >= 0 && selected >= lineLimit {
-					return out.Bytes(), false, nil
-				}
-			}
-			lineNo++
-			lineStarted = false
-			lineSelected = false
-		}
-		if err != nil {
-			if err == io.EOF {
-				break
-			}
-			if err == bufio.ErrBufferFull {
-				continue
-			}
-			return nil, false, err
-		}
-	}
-	return out.Bytes(), false, nil
 }
 
 // validUTF8Prefix returns the largest complete UTF-8 prefix within maxBytes.

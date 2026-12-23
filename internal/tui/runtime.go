@@ -424,6 +424,9 @@ func (m *Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 	if !ok {
 		return model, cmd
 	}
+	if wakeCmd := updated.wakeForAgents(); wakeCmd != nil {
+		cmd = tea.Batch(cmd, wakeCmd)
+	}
 	if statusCmd := updated.syncTerminalStatus(); statusCmd != nil {
 		cmd = tea.Batch(cmd, statusCmd)
 	}

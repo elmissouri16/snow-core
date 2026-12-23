@@ -513,6 +513,8 @@ func (a *Agent) executeToolCalls(ctx context.Context) (toolBatchResult, error) {
 		msg, dispatched, err := a.executeOne(ctx, cb, parent)
 		if dispatched {
 			result.Dispatched++
+		} else {
+			result.Refused++
 		}
 		if err != nil {
 			return result, err

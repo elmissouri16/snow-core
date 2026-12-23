@@ -76,10 +76,23 @@ type InvocationPolicy interface {
 // ask/allow/deny permission service.
 type DefaultPolicy struct{}
 
+// incompleteReason says what could not be analyzed, so the caller can change
+// approach instead of retrying the same command.
+func incompleteReason(effects []Effect) string {
+	reason := "shell analysis was incomplete"
+	for _, effect := range effects {
+		if effect.Capability == CapabilityAnalysisIncomplete && effect.Reason != "" {
+			reason += " (" + effect.Reason + ")"
+			break
+		}
+	}
+	return reason + ". The command was not run. Use a simpler command, or write the script to a file and run that file."
+}
+
 // Evaluate implements InvocationPolicy.
 func (DefaultPolicy) Evaluate(_ context.Context, req Request) (PolicyDecision, error) {
 	if slices.Contains(req.Capabilities, CapabilityAnalysisIncomplete) {
-		return PolicyDecision{Denied: true, Reason: "shell analysis was incomplete"}, nil
+		return PolicyDecision{Denied: true, Reason: incompleteReason(req.Effects)}, nil
 	}
 	for _, effect := range req.Effects {
 		if effect.Confidence != "high" {

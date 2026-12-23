@@ -659,6 +659,7 @@ func (m *Model) beginOptimisticRun() uint64 {
 	m.abortNoticePending = false
 	m.turnUsageSeen = false
 	m.busy = true
+	m.wake.off, m.wake.run = false, 0
 	m.toolRunning = false
 	m.activeToolCallID = ""
 	m.activeToolStartMessage = ""
@@ -770,6 +771,7 @@ func (m *Model) abort() {
 }
 
 func (m *Model) requestAbort() {
+	m.wake.off = true
 	// Invalidate optimistic command completions before joining the agent. This
 	// also covers the goal worker's inter-turn delay, where no EvAborted event
 	// exists to release the UI projection.

@@ -118,6 +118,7 @@ func New(ctx context.Context, opts Options) (result *App, retErr error) {
 		SearchPolicy:        searchPolicy,
 		NoUserInput:         opts.NoUserInput,
 		Editor:              opts.Editor,
+		ReadPageBytes:       cfg.Compaction.ToolResultInlineBytes,
 	}
 	// Register builtins. The explicit tool allowlist is applied after Agent
 	// Skills register their built-in capabilities so it remains a true upper

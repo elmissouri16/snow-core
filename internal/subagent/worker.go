@@ -651,13 +651,20 @@ func newThreadID() string {
 	return hex.EncodeToString(b[:])
 }
 
+// bound cuts s to n bytes and says so, so a reader does not take a cut result
+// for a complete one.
 func bound(s string, n int) string {
 	if n <= 0 || len(s) <= n {
 		return s
+	}
+	const marker = "\n... [cut off here: longer than the size limit]"
+	suffix := ""
+	if n > len(marker) {
+		suffix, n = marker, n-len(marker)
 	}
 	end := n
 	for end > 0 && !utf8.ValidString(s[:end]) {
 		end--
 	}
-	return strings.Clone(s[:end])
+	return strings.Clone(s[:end]) + suffix
 }

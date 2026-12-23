@@ -39,6 +39,9 @@ const (
 	repeatedToolLastThreshold      = 8
 	repeatedToolArgsPreview        = 500
 	maxConsecutiveSyntheticBatches = 1
+	// A refused call (bad preflight, policy, permission) says why, so the model
+	// gets more rounds to find a command that is accepted.
+	maxConsecutiveRefusedBatches = 3
 )
 
 // ErrNotRunning is returned when an operation requires an active,
@@ -288,6 +291,8 @@ const (
 type toolBatchResult struct {
 	Calls      int
 	Dispatched int
+	// Refused counts calls that were checked and turned down before running.
+	Refused int
 }
 
 // progressHost preserves the host contract while making tool progress visible

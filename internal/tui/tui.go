@@ -552,6 +552,8 @@ type Model struct {
 	permCard    permissionCardState
 	// userShellCancel is set while a !command runs.
 	userShellCancel context.CancelFunc
+	// wake starts a turn when subagents finish while the main agent is idle.
+	wake agentWake
 
 	// Model-requested user input state.
 	userInputPending     bool

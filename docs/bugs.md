@@ -1,5 +1,25 @@
 # Known bugs
 
+## BUG-290: A subagent result over the size limit is cut without saying so
+
+- **Status:** Resolved — verified by the existing suite.
+- **Severity:** Low
+- **Surface:** Subagent result delivery (`internal/subagent/worker.go` `bound`).
+- **Evidence:** Results, errors, and final messages were cut to `max_result_bytes` with no marker (from code reading).
+- **Impact:** The parent model could treat a partial report as complete.
+- **Resolution:** Cut text ends with a marker, within the same limit.
+- **Verification:** `go test ./internal/subagent`.
+
+## BUG-289: Two refused shell commands end the turn
+
+- **Status:** Resolved — verified with a regression test.
+- **Severity:** High
+- **Surface:** Tool admission and the agent loop (`internal/permission/analysis.go`, `internal/agent/lifecycle_run.go`).
+- **Evidence:** A command with a shell function or `case` statement is refused as `shell analysis was incomplete`, even in allow mode, and bash-only syntax fails to parse. Two rounds in a row with only refusals ended the turn with `repeated tool batches produced only synthetic error results`. Seen in live benchmark runs.
+- **Impact:** Work stopped mid-task, and the message gave the model nothing to change.
+- **Resolution:** The refusal names the unsupported construct and suggests running a script file; refused calls allow three corrective rounds. Truncated responses and call limits still allow one. What the analyzer refuses is unchanged.
+- **Verification:** `TestRefusedCallsLeaveRoomToTryAnotherApproach`.
+
 ## BUG-288: DeepSeek's earlier reasoning is dropped from later requests
 
 - **Status:** Resolved — verified with a regression test and a live A/B benchmark.

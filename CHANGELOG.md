@@ -7,6 +7,16 @@ also include the generated GitHub comparison for the tagged commit.
 
 ### Fixed
 
+- A turn no longer ends after two refused shell commands. The refusal names what
+  could not be checked and suggests another approach, and the model gets more
+  attempts.
+- A subagent result cut at the size limit says it was cut.
+- In the TUI, subagents that finish after the main turn ended start a turn that
+  uses their results.
+- `read` numbers its lines and returns a long file in pages, instead of the model
+  seeing only the start and end.
+- `edit` accepts differences in trailing whitespace and line endings, and shows
+  the closest lines when it finds no match.
 - DeepSeek models on OpenAI-compatible Chat Completions, including OpenCode Go,
   receive their earlier reasoning back, as DeepSeek asks. They take fewer
   requests to finish a task, and the context display counts the reasoning.

@@ -1,8 +1,6 @@
 package shellanalysis
 
 import (
-	"fmt"
-
 	"mvdan.cc/sh/v3/syntax"
 )
 
@@ -84,7 +82,7 @@ func (a *analyzer) command(cmd syntax.Command, st *state) error {
 		clear(st.vars)
 		return nil
 	default:
-		a.addIncomplete(fmt.Sprintf("unsupported shell construct %T", cmd))
+		a.addIncomplete("unsupported " + constructName(cmd))
 		return nil
 	}
 }
@@ -105,4 +103,15 @@ func (a *analyzer) conditional(cmd *syntax.IfClause, st *state) error {
 	joinState(&thenState, elseState)
 	*st = thenState
 	return nil
+}
+
+// constructName names a construct the analyzer does not follow.
+func constructName(cmd syntax.Command) string {
+	switch cmd.(type) {
+	case *syntax.FuncDecl:
+		return "shell function definition"
+	case *syntax.CaseClause:
+		return "case statement"
+	}
+	return "shell construct"
 }

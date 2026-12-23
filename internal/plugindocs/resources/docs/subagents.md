@@ -94,7 +94,14 @@ must say what it needs. Parent system/agent messages and thinking blocks are
 excluded. The parent's active Thread Goal is not inherited.
 
 A child's result is only what it wrote for its current task. A task that fails
-or is interrupted is delivered with that label, with any partial response.
+or is interrupted is delivered with that label, with any partial response. A
+result over the size limit is cut and says so.
+
+In the TUI, if the main turn has ended while children are still working, Snow
+starts a turn when the last of them finishes so the model can use the results.
+It does not do this after you stop a turn with Esc, for a child you stopped, or
+more than three times in a row without input from you. Other surfaces keep the
+results for the next turn.
 
 Use separate children for independent work. For implementation, assign disjoint
 file ownership and tell each child not to overwrite peer changes.

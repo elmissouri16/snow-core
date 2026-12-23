@@ -153,7 +153,7 @@ func TestRead_OffsetLimitPreservesEmptyLines(t *testing.T) {
 	if res.IsError {
 		t.Fatalf("unexpected error: %s", res.Content[0].Text)
 	}
-	if got := res.Content[0].Text; got != "\nthird" {
+	if got := res.Content[0].Text; got != "2\t\n3\tthird" {
 		t.Fatalf("window = %q, want empty line plus third", got)
 	}
 }
@@ -321,7 +321,7 @@ func TestReadUtf8TruncationBoundary(t *testing.T) {
 		t.Errorf("truncation marker missing: %q", out)
 	}
 	// The truncated body (before the marker) must be ≤ cap bytes.
-	body := strings.TrimSuffix(out, truncationMarker)
+	body := strings.TrimPrefix(strings.TrimSuffix(out, truncationMarker), "1\t")
 	if len(body) > 11 {
 		t.Errorf("truncated body is %d bytes, cap is 11", len(body))
 	}

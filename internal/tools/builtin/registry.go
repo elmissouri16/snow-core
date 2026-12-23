@@ -34,6 +34,8 @@ type Options struct {
 	NoUserInput bool
 	// Editor connects the file and shell tools to a code editor.
 	Editor Editor
+	// ReadPageBytes bounds one read result; zero leaves only MaxOutputBytes.
+	ReadPageBytes int
 }
 
 // RegisterBuiltins registers the default file, search, shell, and deferred web tools into reg.
@@ -70,6 +72,7 @@ func RegisterBuiltins(reg tools.Registry, opts Options) error {
 		glob.MaxOutputBytes = opts.MaxOutputBytes
 		webfetch.MaxOutputBytes = opts.MaxOutputBytes
 	}
+	read.PageBytes = opts.ReadPageBytes
 	if opts.SearchMaxMatches > 0 {
 		grep.MaxMatches = opts.SearchMaxMatches
 	}

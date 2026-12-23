@@ -151,8 +151,14 @@ func (e *Edit) Run(ctx context.Context, args json.RawMessage, host tools.ToolHos
 	}
 	content := string(data)
 	count := strings.Count(content, a.OldStr)
+	relaxed := ""
 	if count == 0 {
-		return tools.ErrorResult(fmt.Errorf("edit: old_str not found in %q", a.Path)), nil
+		oldStr, newStr, ok := relaxedMatch(content, a.OldStr, a.NewStr)
+		if !ok {
+			return tools.ErrorResult(fmt.Errorf("edit: old_str not found in %q%s", a.Path, editHint(content, a.OldStr))), nil
+		}
+		a.OldStr, a.NewStr, count = oldStr, newStr, 1
+		relaxed = " (old_str matched apart from trailing whitespace, line endings, or line numbers)"
 	}
 	if count > 1 && !a.ReplaceAll {
 		return tools.ErrorResult(fmt.Errorf("edit: old_str appears %d times in %q; use replace_all to replace all occurrences", count, a.Path)), nil
@@ -212,7 +218,7 @@ func (e *Edit) Run(ctx context.Context, args json.RawMessage, host tools.ToolHos
 	}
 
 	return tools.ToolResult{
-		Content: []protocol.ContentBlock{protocol.NewTextBlock(fmt.Sprintf("Replaced %d occurrence(s) in %s%s", count, a.Path, note))},
+		Content: []protocol.ContentBlock{protocol.NewTextBlock(fmt.Sprintf("Replaced %d occurrence(s) in %s%s", count, a.Path, relaxed+note))},
 		Details: tools.DiffDetails{Path: a.Path, Diff: diff},
 	}, nil
 }

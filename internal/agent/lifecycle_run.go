@@ -638,7 +638,11 @@ func (a *Agent) run(ctx context.Context) error {
 			}
 			if batch.Calls > 0 && batch.Dispatched == 0 {
 				syntheticOnlyBatches++
-				if syntheticOnlyBatches > maxConsecutiveSyntheticBatches && (a.opts.MaxTurns == 0 || turn < a.opts.MaxTurns) {
+				limit := maxConsecutiveSyntheticBatches
+				if batch.Refused > 0 {
+					limit = maxConsecutiveRefusedBatches
+				}
+				if syntheticOnlyBatches > limit && (a.opts.MaxTurns == 0 || turn < a.opts.MaxTurns) {
 					err := errors.New("agent: repeated tool batches produced only synthetic error results")
 					a.publish(protocol.AgentEvent{Type: protocol.EvError, Message: err.Error()})
 					return err

@@ -295,7 +295,7 @@ func TestAgentEndToEndBuiltinWorkflow(t *testing.T) {
 			t.Fatalf("tool result %q unexpectedly failed: %+v", id, msgs[i+2])
 		}
 	}
-	if msgs[4].Content[0].Text != "after\nafter\n" {
+	if msgs[4].Content[0].Text != "1\tafter\n2\tafter" {
 		t.Fatalf("read result = %q, want edited file", msgs[4].Content[0].Text)
 	}
 	if !strings.Contains(msgs[5].Content[0].Text, "shell-output") {

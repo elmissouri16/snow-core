@@ -124,7 +124,7 @@ func (a *analyzer) parse(source string, variant syntax.LangVariant, st *state) e
 	}
 	file, err := syntax.NewParser(syntax.Variant(variant)).Parse(strings.NewReader(source), "agent-command")
 	if err != nil {
-		return fmt.Errorf("shell analysis: parse: %w", err)
+		return fmt.Errorf("shell analysis: parse: %w (commands run in /bin/sh; bash-only syntax such as arrays is not available)", err)
 	}
 	exceeded := false
 	syntax.Walk(file, func(node syntax.Node) bool {

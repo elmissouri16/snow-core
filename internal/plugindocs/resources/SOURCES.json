@@ -65,7 +65,7 @@
     {
       "source": "docs/subagents.md",
       "resource": "docs/subagents.md",
-      "sha256": "1cffc5ff41c2bcdcc3a7efd6166a97886d7d4fe04b693025f2431837e83542b1"
+      "sha256": "88167e463008a38b7ae7061f32dd6937797df748a12eda6fa9febb9559f1e2d3"
     },
     {
       "source": "docs/tool-routing.md",

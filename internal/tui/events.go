@@ -94,6 +94,8 @@ func (m *Model) handleSubagentEvent(ev protocol.AgentEvent) {
 	case protocol.EvSubagentStatus:
 		if ev.Subagent != nil && ev.Subagent.Status.TerminalOutcome() {
 			m.pushLine(agentNotice(fmt.Sprintf("%s · %s", ev.Agent.Path, ev.Subagent.Status)))
+			// A stopped child was stopped on purpose, so it wakes nothing.
+			m.wake.due = m.wake.due || ev.Subagent.Status != protocol.AgentInterrupted
 		}
 	}
 }
