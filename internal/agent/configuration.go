@@ -490,6 +490,7 @@ func (a *Agent) setSessionAdmitted(st session.Store, publish bool) error {
 		return fmt.Errorf("agent: restore session settings: %w", err)
 	}
 	a.opts.Session = st
+	a.loadedDeferred = nil
 	clear(a.artifactRefs)
 	a.activeSkills = restoreActiveSkills(st, a.opts.Registry, a.opts.ToolHost, a.opts.SkillNames)
 	a.mode = mode

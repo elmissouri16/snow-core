@@ -18,6 +18,10 @@ also include the generated GitHub comparison for the tagged commit.
   finished with `stop` now run.
 - Resuming a session no longer rewrites `<`, `>`, and `&` in earlier tool calls.
 - The tools that read spilled tool results are always available.
+- Tools loaded on demand stay loaded for the session, so a new message no longer
+  reshuffles the tool list and loses the prompt cache.
+- Cache writes reported by OpenAI are counted, and `openai-compatible` requests
+  to `api.openai.com` send a prompt cache key.
 - A turn no longer ends after two refused shell commands. The refusal names what
   could not be checked and suggests another approach, and the model gets more
   attempts.

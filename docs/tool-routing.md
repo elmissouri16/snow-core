@@ -139,8 +139,11 @@ For each user prompt Snow:
    lower-ranked result without searching the full catalog on every turn.
 6. Adds the top five permitted schemas after direct schemas. Selecting any
    managed-process member expands the complete five-tool lifecycle bundle.
-7. Keeps that selection for all provider continuations in the turn and runs the
-   existing execution-time permission gate for every tool call.
+7. Keeps each tool a request has carried loaded for the rest of the session, in
+   the same order, and only appends later selections (at most 24 kept). Tool
+   definitions precede the conversation, so reshuffling them would lose the
+   provider's prompt cache. A resumed or switched session starts with none, and
+   the existing execution-time permission gate still runs for every call.
 
 The global result is always retained as a rescue path: the strongest global hit
 is guaranteed to remain within the first five fused candidates, so a wrong

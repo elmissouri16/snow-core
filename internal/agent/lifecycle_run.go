@@ -312,6 +312,7 @@ func (a *Agent) filterRequestDeferredIDs(ids []string) []string {
 func (a *Agent) requestToolSchemasWithTurnRouting(includeTurnRouting bool) []protocol.ToolSchema {
 	a.mu.RLock()
 	var base, searched []string
+	loaded := slices.Clone(a.loadedDeferred)
 	if includeTurnRouting {
 		base = slices.Clone(a.baseDeferred)
 		searched = slices.Clone(a.searchedDeferred)
@@ -324,7 +325,7 @@ func (a *Agent) requestToolSchemasWithTurnRouting(includeTurnRouting bool) []pro
 	schemas := tools.SelectSchemas(a.opts.Registry, func(desc tools.DescriptorMetadata) bool {
 		return !desc.Deferred && allowed(desc)
 	})
-	deferred := a.filterRequestDeferredIDs(a.expandDeferredIDs(append(base, searched...), true))
+	deferred := a.filterRequestDeferredIDs(a.expandDeferredIDs(slices.Concat(loaded, base, searched), true))
 	for _, name := range deferred {
 		desc, ok := a.opts.Registry.Descriptor(name)
 		if !ok {
@@ -531,6 +532,7 @@ func (a *Agent) run(ctx context.Context) error {
 		reportOnly := a.beginGoalReport()
 		stop, err := a.streamTurnWithErrors(ctx, req, false)
 		if err == nil || providerFailureActivity(err) {
+			a.keepDeferredTools(req.Tools)
 			a.oneTimeContextDelivered()
 			for _, fragment := range req.InternalContext {
 				if reusableInternalContext(fragment) {

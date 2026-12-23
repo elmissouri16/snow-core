@@ -1489,7 +1489,10 @@ only when permission filtering has not found five usable results. Registry
 projection filters immutable metadata before cloning accepted parameter JSON.
 `search_tools` provides an explicit recovery pass; index/search failures use a
 bounded metadata ranker with a five-tool/64-KiB fallback instead of exposing the
-whole catalog. Routing emits structured metrics but does not make an extra LLM
+whole catalog. Once a request has carried a routed tool, the session keeps it
+loaded and only appends later ones (at most 24): tool definitions precede the
+conversation, so removing or reordering them would lose the provider's prompt
+cache. A resumed session starts with none. Routing emits structured metrics but does not make an extra LLM
 call. Optional semantic/vector routing remains
 deferred pending a locally downloadable open-source model with acceptable
 licensing, platform support, binary size, memory use, and startup time. See

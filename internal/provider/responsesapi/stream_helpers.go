@@ -29,7 +29,8 @@ func responseUsage(event map[string]any) *protocol.Usage {
 			out.CacheRead = cached
 			out.CacheReadKnown = true
 		}
-		out.CacheWrite = intNumber(details["cache_creation_input_tokens"])
+		// OpenAI names this cache_write_tokens; others follow Anthropic.
+		out.CacheWrite = max(intNumber(details["cache_write_tokens"]), intNumber(details["cache_creation_input_tokens"]))
 	}
 	if details, _ := usage["output_tokens_details"].(map[string]any); details != nil {
 		out.Reasoning = intNumber(details["reasoning_tokens"])

@@ -53,6 +53,7 @@ type openAIUsage struct {
 	PromptTokensDetails  struct {
 		CachedTokens        *int `json:"cached_tokens"`
 		CacheCreationTokens int  `json:"cache_creation_input_tokens"`
+		CacheWriteTokens    int  `json:"cache_write_tokens"`
 	} `json:"prompt_tokens_details"`
 	CompletionTokensDetails struct {
 		ReasoningTokens int `json:"reasoning_tokens"`
@@ -64,7 +65,7 @@ func mapUsage(u openAIUsage) *protocol.Usage {
 		Input:      u.PromptTokens,
 		Output:     u.CompletionTokens,
 		Reasoning:  u.CompletionTokensDetails.ReasoningTokens,
-		CacheWrite: u.PromptTokensDetails.CacheCreationTokens,
+		CacheWrite: max(u.PromptTokensDetails.CacheCreationTokens, u.PromptTokensDetails.CacheWriteTokens),
 	}
 	cachedTokens := u.PromptTokensDetails.CachedTokens
 	if cachedTokens == nil {

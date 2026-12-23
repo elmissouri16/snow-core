@@ -5150,3 +5150,17 @@ these packages. No release containing the initial scan implementation was made.
 - **Evidence:** The marker says to use `artifact_read` or `artifact_grep`, which were deferred and not loaded.
 - **Remediation:** Both are always loaded.
 - **Verification:** App deferred-catalog tests; full Go tests.
+
+## BUG-297: Loading tools on demand lost the prompt cache on later messages
+
+- **Status:** Resolved (verified)
+- **Evidence:** Deferred tools were chosen again for every message, so the tool list and tool guidance changed between turns.
+- **Remediation:** Keep each session's routed tools loaded and only append.
+- **Verification:** `TestRoutedToolsStayLoadedInOrder`; full Go tests.
+
+## BUG-298: OpenAI cache writes were counted as zero
+
+- **Status:** Resolved
+- **Evidence:** Adapters read only `cache_creation_input_tokens`; OpenAI reports `cache_write_tokens`.
+- **Remediation:** Read both.
+- **Verification:** Full Go tests. No live response with a nonzero write was observed.

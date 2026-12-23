@@ -426,7 +426,12 @@ func (p *Provider) Chat(ctx context.Context, creds auth.Credential, request prot
 	if p.wireMode.Load() == wireModeChatCompletions {
 		return p.chatCompletions(ctx, key, request)
 	}
-	body, err := responsesapi.BuildRequest(request, responsesapi.RequestOptions{ProviderID: p.providerID, IncludeEncryptedReasoning: request.Model.SupportsThinking && protocol.NormalizeThinkingLevel(request.Thinking) != protocol.ThinkingOff})
+	options := responsesapi.RequestOptions{ProviderID: p.providerID, IncludeEncryptedReasoning: request.Model.SupportsThinking && protocol.NormalizeThinkingLevel(request.Thinking) != protocol.ThinkingOff}
+	// OpenAI routes by this key; strict compatible servers may reject it.
+	if strings.HasPrefix(p.responsesURL, "https://api.openai.com/") {
+		options.PromptCacheKey = request.SessionAffinityKey[:min(len(request.SessionAffinityKey), 64)]
+	}
+	body, err := responsesapi.BuildRequest(request, options)
 	if err != nil {
 		return newErrorStream(ctx, fmt.Errorf("openai-compatible: build request: %w", err)), nil
 	}

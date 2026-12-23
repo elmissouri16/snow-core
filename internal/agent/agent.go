@@ -223,6 +223,7 @@ type Agent struct {
 	// is sticky; the latest search_tools result may add at most five more.
 	baseDeferred     []string
 	searchedDeferred []string
+	loadedDeferred   []string // routed tools sent earlier in this session
 	// queuedInputs are in-memory until a safe provider boundary persists them as
 	// ordinary user messages. queueAccepting closes atomically with the final
 	// empty check so an accepted input can never become stranded.
