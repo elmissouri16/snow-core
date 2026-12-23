@@ -297,6 +297,8 @@ func hydrationRenderMessage(entry session.Entry) (protocol.Message, bool) {
 
 func hydrationSummaryRowCount(summary session.BranchEntrySummary) int {
 	switch summary.Role {
+	case protocol.RoleCustom:
+		return 1 // a recorded !command
 	case protocol.RoleUser:
 		if summary.UserVisible {
 			return 1

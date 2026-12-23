@@ -43,7 +43,9 @@ func (m *Model) renderPermissionPicker() string {
 	if width < 40 {
 		footer = "↑↓ Enter · Esc deny"
 	}
-	if !enabled {
+	if m.permCard.typing {
+		footer = "Enter send · Esc back"
+	} else if !enabled {
 		footer = "Resize to review · Esc deny"
 		if width < 28 {
 			footer = "Resize · Esc deny"
@@ -69,7 +71,11 @@ func (m *Model) renderPermissionPicker() string {
 	rows := make([]string, 0, maxRows)
 	if infoCapacity > 0 {
 		rows = append(rows, styleTool.Render(label))
-		rows = append(rows, permissionRequestDetailRows(req, width, detailBudget)...)
+		if title, lines := permissionChangeLines(req); title != "" {
+			rows = append(rows, m.permissionChangeRows(title, lines, width, detailBudget)...)
+		} else {
+			rows = append(rows, permissionRequestDetailRows(req, width, detailBudget)...)
+		}
 		rows = append(rows, warnings...)
 		if len(rows) > infoCapacity {
 			rows = rows[:infoCapacity]
@@ -90,6 +96,9 @@ func (m *Model) renderPermissionPicker() string {
 }
 
 func (m *Model) permissionChoiceRows() []string {
+	if m.permCard.typing {
+		return m.permissionNoteRows(m.permissionCardGeometry().innerWidth)
+	}
 	if !m.permissionApprovalEnabled() {
 		return []string{styleError.Render("Approval disabled")}
 	}
@@ -149,7 +158,12 @@ func permissionRequestDetailRows(req *protocol.PermissionRequest, width, budget 
 		if jsonv2.Unmarshal(req.Args, &args) == nil && strings.TrimSpace(args.Command) != "" {
 			command := permissionInlineText(strings.TrimSpace(args.Command))
 			command = truncateRunes(command, permissionCommandRuneLimit)
-			rows = append(rows, truncatePermissionLine("Command: "+command, width))
+			wrapped := strings.Split(xansi.Hardwrap(xansi.Wordwrap("Command: "+command, width, ""), width, true), "\n")
+			if limit := min(budget, permissionCommandRows); len(wrapped) > limit {
+				wrapped = wrapped[:limit]
+				wrapped[limit-1] = xansi.Truncate(wrapped[limit-1], max(0, width-1), "") + "…"
+			}
+			rows = append(rows, wrapped...)
 		}
 	}
 	if len(rows) == budget {

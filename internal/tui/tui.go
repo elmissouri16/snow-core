@@ -548,7 +548,10 @@ type Model struct {
 	permPending bool
 	permRequest *protocol.PermissionRequest
 	permAgent   *protocol.AgentRef
-	permChoice  int // 0=allow, 1=allow-always, 2=deny
+	permChoice  int // one of the permChoice constants
+	permCard    permissionCardState
+	// userShellCancel is set while a !command runs.
+	userShellCancel context.CancelFunc
 
 	// Model-requested user input state.
 	userInputPending     bool
@@ -741,6 +744,8 @@ const (
 	permChoiceAllow = iota
 	permChoiceAlways
 	permChoiceDeny
+	permChoiceProject
+	permChoiceRedirect
 )
 
 // ---------------------------------------------------------------------------

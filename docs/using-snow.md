@@ -148,6 +148,37 @@ continuation.
 Use steering for corrections that should affect the current task. Use a
 follow-up for work that can wait until the current response completes.
 
+## Run your own commands
+
+Start a line with `!` to run it as a shell command, for example `!git status`.
+The output appears in the transcript and the agent sees it with your next
+message. It runs immediately in the working directory with your own privileges:
+no approval or sandbox applies, because you typed it. It stops after ten minutes
+or when you press Esc, cannot be interactive, and only runs while the agent is
+idle. The agent receives at most 16 KiB, mostly from the end.
+
+## Approve tool calls
+
+In `ask` mode the approval card shows what a `write` or `edit` would change;
+PageUp and PageDown scroll it. Besides **Allow once**, **Deny**, and **Allow
+this scope** where it applies, the card offers:
+
+- **Always allow this command here**: the exact `bash` command is saved for this
+  project and stops asking in later sessions.
+- **Always allow edit here** or **write**: every later call of that tool is
+  allowed in this project.
+- **Deny and say what to do**: your instruction reaches the agent with the
+  denial, and it carries on.
+
+A saved command is matched as exact text, but what it runs can change. `go test`
+or a script executes whatever is in the project at that moment, including code
+the agent wrote, so save only commands you would let it run unattended.
+
+Saved approvals are in `~/.snow/permissions.json`; delete an entry to revoke it.
+Only the terminal UI uses them. Print, RPC, ACP, SDK, and web sessions do not.
+Deny mode, a session denial, protected paths, and requests to leave the sandbox
+are never overridden. Small terminals show only the basic choices.
+
 ## Use slash commands
 
 Type `/` to open command completion. The essential commands are:
@@ -186,7 +217,8 @@ prompt shows inferred operations and paths and warns that approved shell command
 an unrestricted host process. With the
 [macOS sandbox](configuration.md#sandbox-shell-commands-on-macos) on, only
 commands that ask to leave it are shown. Both `bash` and `process_start` use this preflight.
-Dynamic or unknown requests cannot be remembered; reusable scopes include the
+Dynamic or unknown requests cannot be remembered for a session, though an exact
+command can be saved for the project (see above); reusable scopes include the
 exact command, working directory, environment digest, and current policy. Review the command and requested effects before approving them;
 static analysis cannot see operations hidden inside an external executable.
 

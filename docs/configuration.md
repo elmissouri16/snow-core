@@ -36,6 +36,7 @@ and the supported global/project fields.
 | `~/.snow/system.md` | Suggested custom system preamble | Optional; loaded only when selected by `system_prompt_file` |
 | `~/.snow/auth.json` | Provider credentials | Atomic writes, mode `0600` |
 | `~/.snow/trust.json` | Canonical project decisions | Atomic locked writes, mode `0600` |
+| `~/.snow/permissions.json` | Approvals saved from the terminal UI, per project | Mode `0600`; delete an entry to revoke it |
 | `~/.snow/sessions/` | Per-project SQLite sessions | Child histories live beside root databases under `.db.agents/` |
 | `~/.snow/keybindings.yaml` | Global TUI key overrides | Strict versioned YAML, maximum 64 KiB |
 | `~/.snow/themes/*.yaml` | Global custom themes | Up to 64 regular non-symlink files |
@@ -105,7 +106,9 @@ Every fresh interactive session starts in permission mode `ask`. An explicit
 `--permission ask|allow|deny` overrides that baseline for the current launch.
 `/permissions` and the TUI Settings permission row change only the active
 session; that state and remembered rules are restored when the same session is
-resumed, but are not inherited by a new session or project. Both `bash` and
+resumed, but are not inherited by a new session or project. The exception is
+what you save with **Always allow ... here** in the terminal UI; see
+[approving tool calls](using-snow.md#approve-tool-calls). Both `bash` and
 `process_start` analyze POSIX source before this permission gate. Selected
 protected effects are hard-denied; reusable approvals include the exact source,
 working directory, launch-environment digest, analyzer/specification version,

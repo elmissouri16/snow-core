@@ -23,6 +23,12 @@ also include the generated GitHub comparison for the tagged commit.
 
 ### Changed
 
+- The terminal approval card shows the change a `write` or `edit` would make,
+  and a shell command in full instead of one cut-off line.
+- You can save an exact command, or `write` and `edit`, for a project so it
+  stops asking, or deny a call and tell the agent what to do instead.
+- A line starting with `!` runs a shell command yourself and shares its output
+  with the agent.
 - The built-in system prompt now gives working guidance, and requests tell the
   model its working directory, operating system, date, Git branch, and name.
 - Subagents now start without the parent conversation unless `fork_turns` asks

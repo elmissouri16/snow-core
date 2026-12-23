@@ -39,6 +39,9 @@ func branchDepth(parents map[string]string, branch protocol.SessionBranch) int {
 // handlePermissionPick resolves an interactive permission request with
 // arrows + Enter. Esc denies (safe default).
 func (m *Model) handlePermissionPick(msg tea.KeyPressMsg) (tea.Model, tea.Cmd) {
+	if m.permCard.typing {
+		return m.handlePermissionNote(msg)
+	}
 	msg = normalizePickerKeyWithMap(msg, m.keys)
 	choices := m.permissionPickerChoices()
 	index := slices.IndexFunc(choices, func(choice permissionPickerChoice) bool { return choice.id == m.permChoice })
@@ -53,8 +56,14 @@ func (m *Model) handlePermissionPick(msg tea.KeyPressMsg) (tea.Model, tea.Cmd) {
 	case msg.Code == tea.KeyDown, msg.Code == tea.KeyRight, msg.Code == tea.KeyTab:
 		index = (index + 1) % len(choices)
 		m.permChoice = choices[index].id
+	case msg.Code == tea.KeyPgUp:
+		m.permCard.scroll = max(0, m.permCard.scroll-8)
+	case msg.Code == tea.KeyPgDown:
+		m.permCard.scroll += 8
 	case msg.Code == tea.KeyEnter:
-		if m.permissionApprovalEnabled() {
+		if m.permChoice == permChoiceRedirect {
+			m.permCard.typing = true
+		} else if m.permissionApprovalEnabled() {
 			m.resolvePermission()
 		}
 	case msg.Code == tea.KeyEscape:
@@ -73,6 +82,13 @@ func (m *Model) resolvePermission() {
 		d = permission.DecisionAllow
 	case permChoiceAlways:
 		d = permission.DecisionAllowAlways
+	case permChoiceProject:
+		d = permission.DecisionAllow
+		if m.app != nil && m.permRequest != nil {
+			if err := m.app.Perm.AllowInProject(m.permRequest.Tool, m.permRequest.Args); err != nil {
+				m.pushLine(styleError.Render("approval not saved: " + err.Error()))
+			}
+		}
 	}
 	m.permPending = false
 	m.permRequest = nil
@@ -94,7 +110,24 @@ func (m *Model) permissionPickerChoices() []permissionPickerChoice {
 	if m.permRequest == nil || (!m.permRequest.Unknown && (m.permRequest.ScopeLabel == "" || m.permRequest.Rememberable)) {
 		choices = append(choices, permissionPickerChoice{permChoiceAlways, "Allow this scope", "matching requests in this session"})
 	}
-	return append(choices, permissionPickerChoice{permChoiceDeny, "Deny", "this request"})
+	deny := permissionPickerChoice{permChoiceDeny, "Deny", "this request"}
+	// The optional choices appear only where they leave room to review the
+	// request; a small terminal keeps the basic ones.
+	spare := 0
+	if m.permRequest != nil {
+		geometry := m.permissionCardGeometry()
+		// One row each for the label and controls, two to review.
+		spare = geometry.innerHeight - 4 - len(m.permissionSafetyRows(geometry.innerWidth)) - len(choices) - 1
+	}
+	if choice, ok := m.permissionProjectChoice(); ok && spare > 0 {
+		choices, spare = append(choices, choice), spare-1
+	}
+	choices = append(choices, deny)
+	// Instructions can only be steered into the main agent's turn.
+	if m.permRequest != nil && m.permAgent == nil && spare > 0 {
+		choices = append(choices, permissionPickerChoice{permChoiceRedirect, "Deny and say what to do", "the agent continues"})
+	}
+	return choices
 }
 
 func (m *Model) startPermissionModePick() (tea.Model, tea.Cmd) {

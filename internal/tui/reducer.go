@@ -199,6 +199,7 @@ func (m *Model) update(msg tea.Msg) (tea.Model, tea.Cmd) {
 			m.modelList = uniquePickerModels(m.app.AllModels, m.app.ProviderID)
 			m.asker.SetPublisher(m.app.Agent.Publish)
 			m.app.Perm.SetAsker(m.asker)
+			m.app.EnableProjectPermissionRules()
 			m.hydrateSession()
 			cmds = append(cmds, m.pollPluginDiagnostics())
 			if err := m.subscribe(); err != nil {
@@ -686,6 +687,9 @@ func (m *Model) update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		return m, m.applySubagentFleetList(msg)
 	case subagentFleetDetailMsg:
 		m.applySubagentFleetDetail(msg)
+		return m, nil
+	case userShellDoneMsg:
+		m.applyUserShellDone(msg)
 		return m, nil
 	case subagentFleetStopMsg:
 		return m, m.applySubagentFleetStop(msg)

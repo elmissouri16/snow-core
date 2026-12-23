@@ -461,7 +461,7 @@ func TestModelPermissionPickerCompactsCompoundBashEffects(t *testing.T) {
 	m.layout()
 
 	event := permRequestEvent("bash")
-	event.Permission.Request.Args = json.RawMessage(`{"command":"tmp_file=${TMPDIR:-/tmp}/snow-test-$$.txt; printf x > $tmp_file; test -f $tmp_file; rm -- $tmp_file; test ! -e $tmp_file; echo tail-marker-that-must-not-remain-visible-after-the-command-row-budget"}`)
+	event.Permission.Request.Args = json.RawMessage(`{"command":"tmp_file=${TMPDIR:-/tmp}/snow-test-$$.txt; printf x > $tmp_file; test -f $tmp_file; rm -- $tmp_file; test ! -e $tmp_file; ` + strings.Repeat("echo padding; ", 30) + `echo tail-marker-that-must-not-remain-visible-after-the-command-row-budget"}`)
 	event.Permission.Request.Unknown = true
 	event.Permission.Request.Rememberable = false
 	event.Permission.Request.ScopeLabel = "dynamic Bash effects"

@@ -107,6 +107,7 @@ type SimpleService struct {
 	asker    Asker
 	rules    map[string]Decision // tool:decision for session rules
 	onChange func(State)
+	project  *ProjectRules
 }
 
 // State is the serializable permission state associated with one session.
@@ -273,7 +274,7 @@ func (s *SimpleService) Authorize(ctx context.Context, req Request) (Decision, e
 	if d, ok := rememberedDecision(rules, req); ok {
 		return d, nil
 	}
-	if req.Sandboxed {
+	if req.Sandboxed || s.allowedInProject(req) {
 		return DecisionAllow, nil
 	}
 	s.mu.Lock()

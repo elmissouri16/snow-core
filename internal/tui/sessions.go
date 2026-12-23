@@ -361,6 +361,10 @@ func (m *Model) hydrateSessionLegacy() {
 
 func (m *Model) hydrationMessageRowCount(msg protocol.Message, call protocol.ContentBlock) int {
 	switch msg.Role {
+	case protocol.RoleCustom:
+		if _, ok := m.renderRecordedUserShell(sessionMessageText(msg)); ok {
+			return 1
+		}
 	case protocol.RoleUser:
 		for _, block := range msg.Content {
 			if block.Type == protocol.BlockImage || (block.Type == protocol.BlockText && strings.TrimSpace(block.Text) != "") {
@@ -402,6 +406,10 @@ func (m *Model) hydrationMessageRowCount(msg protocol.Message, call protocol.Con
 func (m *Model) hydrationMessageRows(msg protocol.Message, call protocol.ContentBlock) []string {
 	rows := make([]string, 0, 3)
 	switch msg.Role {
+	case protocol.RoleCustom:
+		if row, ok := m.renderRecordedUserShell(sessionMessageText(msg)); ok {
+			rows = append(rows, row)
+		}
 	case protocol.RoleUser:
 		text := sessionMessageText(msg)
 		images := sessionMessageImageCount(msg)

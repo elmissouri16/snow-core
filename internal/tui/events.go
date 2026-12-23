@@ -449,6 +449,7 @@ func (m *Model) handleAgentEvent(ev protocol.AgentEvent) {
 			m.permRequest = &req
 			m.permAgent = ev.Agent.Clone()
 			m.permChoice = 0
+			m.permCard = permissionCardState{}
 			m.layout()
 			m.finishAssistant()
 			label := "🔐 permission request: " + sanitizeTerminalText(req.Tool)

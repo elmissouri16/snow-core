@@ -1,11 +1,18 @@
 package tui
 
-import tea "charm.land/bubbletea/v2"
+import (
+	"strings"
+
+	tea "charm.land/bubbletea/v2"
+)
 
 // Bracketed paste is text, never an action key. Route it to the visible editor.
 func (m *Model) handlePaste(msg tea.PasteMsg) tea.Cmd {
 	m.cancelClipboardReads()
 	if m.permPending {
+		if m.permCard.typing {
+			m.permCard.note += strings.Join(strings.Fields(msg.Content), " ")
+		}
 		return nil
 	}
 	if m.keybindingsCapture != keybindingCaptureNone {

@@ -691,6 +691,11 @@ func (m *Model) handleKey(msg tea.KeyPressMsg) (tea.Model, tea.Cmd) {
 		return m.handlePermissionModePick(msg)
 	}
 
+	if m.userShellCancel != nil && (msg.Code == tea.KeyEscape || keyMatches(msg, m.keys.Abort)) {
+		m.userShellCancel()
+		return m, nil
+	}
+
 	// Escape interrupts an active agent run. Modal Escape behavior above keeps
 	// its existing meaning (cancel picker/login or deny a permission request).
 	if msg.Code == tea.KeyEscape && m.busy && !m.compacting && !m.runStartedAt.IsZero() {
@@ -864,6 +869,17 @@ func (m *Model) handleKey(msg tea.KeyPressMsg) (tea.Model, tea.Cmd) {
 	if abortKey && m.busy {
 		m.requestAbort()
 		return m, nil
+	}
+	if submitKey && m.userShellCancel != nil {
+		m.lastStatus = "waiting for the command to finish · Esc to stop"
+		return m, nil
+	}
+	if (submitKey || followUpKey) && strings.HasPrefix(trimmed, "!") && len(trimmed) > 1 && len(m.promptImages) == 0 && m.app != nil {
+		if m.busy {
+			m.lastStatus = "!commands run when the agent is idle"
+			return m, nil
+		}
+		return m, m.startUserShell(strings.TrimSpace(trimmed[1:]))
 	}
 	if (followUpKey || submitKey && m.busy && !busyControl) && len(m.promptImages) > 0 {
 		m.lastErrorText = "image attachments cannot be queued; wait for the current turn"
