@@ -8,6 +8,7 @@ import (
 	_ "image/png"
 	"slices"
 
+	"github.com/elmissouri16/snow-core/internal/provider"
 	"github.com/elmissouri16/snow-core/pkg/protocol"
 )
 
@@ -143,8 +144,8 @@ func buildContextReportWithSchemaBytes(req protocol.ChatRequest, latestRequest b
 	}
 
 	for _, message := range req.Messages {
-		// Current adapters do not replay durable system-role messages or raw
-		// thinking blocks. Count only content represented in provider input.
+		// Adapters do not replay durable system-role messages, and replay raw
+		// thinking only for some models. Count only what reaches the provider.
 		if message.Role == protocol.RoleSystem {
 			continue
 		}
@@ -155,7 +156,8 @@ func buildContextReportWithSchemaBytes(req protocol.ChatRequest, latestRequest b
 		}
 		add(baseCategory, metadataBytes, 1)
 		for _, block := range message.Content {
-			if block.Type == protocol.BlockThinking {
+			if block.Type == protocol.BlockThinking &&
+				(message.Model != req.Model.ID || !provider.ReplaysReasoning(req.Model.ID)) {
 				continue
 			}
 			if block.Type == protocol.BlockProviderData &&

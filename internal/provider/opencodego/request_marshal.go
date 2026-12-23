@@ -87,6 +87,10 @@ func (b *chatJSONBuilder) appendMessage(message openAIMessage) {
 		b.literal(`,"content":`)
 		b.appendContent(message.Content)
 	}
+	if message.ReasoningContent != "" {
+		b.literal(`,"reasoning_content":`)
+		b.quote(message.ReasoningContent)
+	}
 	if message.ToolCallID != "" {
 		b.literal(`,"tool_call_id":`)
 		b.quote(message.ToolCallID)
@@ -299,7 +303,7 @@ func (b *chatJSONBuilder) boolean(value bool) {
 func chatRequestJSONCapacity(body openAIChatRequest) int {
 	size := 128 + len(body.Model)
 	for _, message := range body.Messages {
-		size += 48 + len(message.Role) + len(message.ToolCallID)
+		size += 48 + len(message.Role) + len(message.ToolCallID) + len(message.ReasoningContent) + len(message.ReasoningContent)/8
 		switch content := message.Content.(type) {
 		case string:
 			size += len(content) + len(content)/8

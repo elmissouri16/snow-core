@@ -1,5 +1,15 @@
 # Known bugs
 
+## BUG-288: DeepSeek's earlier reasoning is dropped from later requests
+
+- **Status:** Resolved — verified with a regression test and a live A/B benchmark.
+- **Severity:** Medium
+- **Surface:** Chat Completions request building (`internal/provider/opencodego/messages.go`).
+- **Evidence:** Reasoning was streamed and stored, but never sent again. DeepSeek's thinking-mode guide requires `reasoning_content` on every later request that offers tools. OpenCode Go did not reject its absence; prompt growth between requests showed the reasoning was missing.
+- **Impact:** The model reasoned again from scratch after each tool call, using more requests and output tokens.
+- **Resolution:** A DeepSeek model receives the reasoning it produced itself; context estimates count it under the same rule. Other models are unchanged.
+- **Verification:** `TestReasoningReplayedOnlyToTheDeepSeekModelThatProducedIt`. Over 104 runs per build with `deepseek-v4.1-flash`, pass rates were level (100 and 101), with 7% fewer requests and 22% fewer output tokens.
+
 ## BUG-287: A response cut off by the output limit ends the turn as if finished
 
 - **Status:** Resolved — verified with a regression test.

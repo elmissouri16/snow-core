@@ -11,6 +11,7 @@ import (
 	"fmt"
 	"strings"
 
+	providerpkg "github.com/elmissouri16/snow-core/internal/provider"
 	"github.com/elmissouri16/snow-core/pkg/protocol"
 )
 
@@ -30,10 +31,12 @@ type streamOptions struct {
 }
 
 type openAIMessage struct {
-	Role       string           `json:"role"`
-	Content    any              `json:"content,omitempty"`
-	ToolCallID string           `json:"tool_call_id,omitempty"`
-	ToolCalls  []openAIToolCall `json:"tool_calls,omitempty"`
+	Role    string `json:"role"`
+	Content any    `json:"content,omitempty"`
+	// ReasoningContent returns DeepSeek's own earlier reasoning to it.
+	ReasoningContent string           `json:"reasoning_content,omitempty"`
+	ToolCallID       string           `json:"tool_call_id,omitempty"`
+	ToolCalls        []openAIToolCall `json:"tool_calls,omitempty"`
 }
 
 type openAIToolCall struct {
@@ -99,6 +102,9 @@ func (p *Provider) buildBody(req protocol.ChatRequest) ([]byte, error) {
 		if !ok {
 			continue
 		}
+		if m.Role == protocol.RoleAssistant && m.Model == model && providerpkg.ReplaysReasoning(model) {
+			om.ReasoningContent = thinkingContent(m)
+		}
 		oreq.Messages = append(oreq.Messages, om)
 	}
 	for _, fragment := range req.InternalContext {
@@ -137,6 +143,16 @@ func (p *Provider) buildBody(req protocol.ChatRequest) ([]byte, error) {
 		}
 	}
 	return marshalChatRequest(oreq)
+}
+
+func thinkingContent(m protocol.Message) string {
+	var sb strings.Builder
+	for _, block := range m.Content {
+		if block.Type == protocol.BlockThinking {
+			sb.WriteString(block.Text)
+		}
+	}
+	return sb.String()
 }
 
 // mapThinkingEffort maps Snow's normalized levels to OpenAI-compatible

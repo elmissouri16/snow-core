@@ -18,6 +18,14 @@ import (
 	"github.com/elmissouri16/snow-core/pkg/protocol"
 )
 
+// ReplaysReasoning reports whether a Chat Completions request carries a
+// model's earlier reasoning back to it. DeepSeek asks for it on every request
+// that offers tools; other models on that wire format may reject the field.
+// Request building and context estimates both use this answer.
+func ReplaysReasoning(model string) bool {
+	return strings.Contains(strings.ToLower(model), "deepseek")
+}
+
 // Provider is an LLM backend adapter.
 // UsageLimitedError marks terminal quota/payment failures that should stop goal
 // continuation without treating the objective as intrinsically blocked.

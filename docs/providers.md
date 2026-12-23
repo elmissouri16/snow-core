@@ -50,6 +50,10 @@ export OPENCODE_API_KEY=oc-...
 snow --provider opencode-go
 ```
 
+DeepSeek models get their own earlier reasoning back on later requests, which
+DeepSeek requires when tools are offered. This adds to the prompt, mostly as
+cached input. Other models do not receive it.
+
 ## ChatGPT
 
 Sign in with ChatGPT/Codex subscription OAuth, verify the login, then start

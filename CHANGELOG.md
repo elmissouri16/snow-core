@@ -7,6 +7,9 @@ also include the generated GitHub comparison for the tagged commit.
 
 ### Fixed
 
+- DeepSeek models on OpenAI-compatible Chat Completions, including OpenCode Go,
+  receive their earlier reasoning back, as DeepSeek asks. They take fewer
+  requests to finish a task, and the context display counts the reasoning.
 - A connection that drops during an answer is retried instead of ending the turn
   with `SSE line exceeds limit or is unreadable`. This affected OpenCode Go,
   OpenCode Zen, and OpenAI-compatible providers, and sometimes ChatGPT.
