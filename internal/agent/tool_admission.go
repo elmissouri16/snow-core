@@ -154,7 +154,7 @@ func runPluginBuiltin(ctx context.Context, tool tools.Tool, raw json.RawMessage,
 			result = tools.ErrorResult(fmt.Errorf("host operation panicked"))
 		}
 	}()
-	result, err := tool.Run(ctx, raw, host)
+	result, err := tool.Run(tools.WithProgramCaller(ctx), raw, host)
 	if err != nil {
 		return tools.ErrorResult(err)
 	}

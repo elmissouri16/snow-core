@@ -43,13 +43,7 @@ func withUserMessages(checkpoint string, msgs []protocol.Message) string {
 		}
 	}
 	// Drop any copy the summarizer wrote; only the exact one is kept.
-	if start := strings.Index(checkpoint, "\n## "+userMessagesSection); start >= 0 {
-		rest := checkpoint[start+1:]
-		checkpoint = strings.TrimRight(checkpoint[:start], "\n")
-		if next := strings.Index(rest, "\n## "); next >= 0 {
-			checkpoint += "\n" + rest[next:]
-		}
-	}
+	checkpoint = withoutSection(checkpoint, userMessagesSection)
 	if len(entries) == 0 {
 		return checkpoint
 	}

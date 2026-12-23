@@ -120,16 +120,23 @@ func (g *Glob) Run(ctx context.Context, args json.RawMessage, host tools.ToolHos
 		return tools.TextResult(fmt.Sprintf("no files match %q", a.Pattern) + skippedDirsNote(searchPolicyRoot(root, host), g.Policy, a.IncludeIgnored)), nil
 	}
 	slices.Sort(paths)
-	var out strings.Builder
-	for _, path := range paths {
-		out.WriteString(path)
-		out.WriteByte('\n')
+	render := listPaths
+	if tools.ProgramCaller(ctx) {
+		render = func(paths []string) string { return strings.Join(paths, "\n") + "\n" }
 	}
+	text := render(paths)
+	// The page limit applies to what is returned, so grouping fits more paths.
+	for g.PageBytes > 0 && len(text) > g.PageBytes && len(paths) > 1 {
+		paths = paths[:max(1, min(len(paths)-1, len(paths)*g.PageBytes/len(text)))]
+		text, truncated = render(paths), true
+	}
+	var out strings.Builder
+	out.WriteString(text)
 	if truncated {
 		if len(paths) >= maxResults {
 			out.WriteString(fmt.Sprintf("[max results reached: %d]\n", maxResults))
 		} else {
-			out.WriteString("[output truncated]\n")
+			out.WriteString("[output truncated; narrow the pattern or path]\n")
 		}
 	}
 	return tools.TextResult(out.String()), nil

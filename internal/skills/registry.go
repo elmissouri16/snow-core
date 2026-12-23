@@ -509,9 +509,25 @@ func catalogPromptEntry(skill Skill) string {
 	b.WriteString("  <skill><name>")
 	_ = xml.EscapeText(&b, []byte(skill.Name))
 	b.WriteString("</name><description>")
-	_ = xml.EscapeText(&b, []byte(skill.Description))
+	_ = xml.EscapeText(&b, []byte(listedDescription(skill.Description)))
 	b.WriteString("</description></skill>\n")
 	return b.String()
+}
+
+// maxListedDescriptionRunes bounds a description in the listing, which is sent
+// with every request. The full instructions load on activation.
+const maxListedDescriptionRunes = 300
+
+func listedDescription(value string) string {
+	runes := []rune(value)
+	if len(runes) <= maxListedDescriptionRunes {
+		return value
+	}
+	cut := string(runes[:maxListedDescriptionRunes])
+	if space := strings.LastIndexByte(cut, ' '); space > len(cut)/2 {
+		cut = cut[:space]
+	}
+	return cut + "…"
 }
 
 func (r *Registry) load(name string) (Skill, []byte, error) {

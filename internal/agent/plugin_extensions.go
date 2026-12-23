@@ -62,7 +62,7 @@ func (a *Agent) InvokePluginTool(ctx context.Context, inv plugin.Invocation, nam
 	if err != nil {
 		return tools.ToolResult{}, err
 	}
-	result := a.runTool(ctx, tool, raw, inv.ToolCallID, name)
+	result := a.runTool(tools.WithProgramCaller(ctx), tool, raw, inv.ToolCallID, name)
 	post, postChanges, postErr := a.pluginHook(ctx, plugin.HookRequest{Phase: "after_tool", Tool: name, Arguments: raw, Content: result.Content, IsError: result.IsError})
 	changes = append(changes, postChanges...)
 	audit.add(changes)

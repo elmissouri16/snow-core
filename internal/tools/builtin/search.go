@@ -34,6 +34,8 @@ type grepArgs struct {
 	Hidden         *bool    `json:"hidden"`
 	IncludeIgnored bool     `json:"include_ignored"`
 	Exclude        []string `json:"exclude"`
+	Context        int      `json:"context"`
+	FilesOnly      bool     `json:"files_only"`
 }
 
 // Glob is a bounded file path matching tool.
@@ -41,6 +43,8 @@ type Glob struct {
 	guard *PathGuard
 	// MaxOutputBytes caps the returned path list.
 	MaxOutputBytes int
+	// PageBytes, when set, caps the rendered list to one read page.
+	PageBytes int
 	// MaxResults bounds the number of returned paths.
 	MaxResults int
 	Policy     config.EffectiveSearchPolicy

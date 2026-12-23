@@ -69,9 +69,10 @@ func TestGrepParallelKeepsOrderAndLimits(t *testing.T) {
 		for range 5 {
 			result, _ := NewGrep(guard).Run(t.Context(), searchArgs(t, map[string]any{"pattern": "needle", "max_matches": limit}), host)
 			lines := strings.Split(strings.TrimSuffix(result.Content[0].Text, "\n"), "\n")
-			expected := want
+			shown := want[:min(limit, len(want))]
+			expected := groupedMatches(shown)
 			if limit < len(want) {
-				expected = append(slices.Clone(want[:limit]), fmt.Sprintf("[max matches reached: %d]", limit))
+				expected = append(expected, fmt.Sprintf("[max matches reached: %d]", limit))
 			}
 			if !slices.Equal(lines, expected) {
 				t.Fatalf("limit %d: got %d lines, want %d; first %q", limit, len(lines), len(expected), lines[0])
@@ -81,9 +82,24 @@ func TestGrepParallelKeepsOrderAndLimits(t *testing.T) {
 	grep := NewGrep(guard)
 	grep.MaxOutputBytes = 100
 	result, _ := grep.Run(t.Context(), searchArgs(t, map[string]any{"pattern": "needle"}), host)
-	if text := result.Content[0].Text; !strings.HasPrefix(text, want[0]+"\n") || !strings.HasSuffix(text, "[output truncated]\n") {
+	if text := result.Content[0].Text; !strings.HasPrefix(text, strings.Join(groupedMatches(want[:1]), "\n")+"\n") || !strings.HasSuffix(text, "[output truncated; narrow the pattern, path, or glob]\n") {
 		t.Fatalf("bounded output = %q", text)
 	}
+}
+
+// groupedMatches renders "path:line: text" entries the way grep groups them.
+func groupedMatches(matches []string) []string {
+	var out []string
+	current := ""
+	for _, match := range matches {
+		path, rest, _ := strings.Cut(match, ":")
+		if path != current {
+			current = path
+			out = append(out, path)
+		}
+		out = append(out, rest)
+	}
+	return out
 }
 
 func TestGrepSearchReportsWalkErrorAndCancellation(t *testing.T) {
@@ -120,7 +136,7 @@ func TestSearchLargeFileAndNestedIgnoreAll(t *testing.T) {
 	guard := NewPathGuard([]string{root}, root)
 	defer guard.Close()
 	result, _ := NewGrep(guard).Run(t.Context(), searchArgs(t, map[string]any{"pattern": "needle"}), stubHost{cwd: root, roots: []string{root}})
-	want := fmt.Sprintf("cache/keep.txt:1: needle\nlarge.txt:%d: needle\n", strings.Count(large, "\n"))
+	want := fmt.Sprintf("cache/keep.txt\n1: needle\nlarge.txt\n%d: needle\n", strings.Count(large, "\n"))
 	if got := result.Content[0].Text; got != want {
 		t.Fatalf("got %q, want %q", got, want)
 	}

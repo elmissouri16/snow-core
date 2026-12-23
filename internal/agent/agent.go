@@ -133,6 +133,9 @@ type Options struct {
 	// Identity attributes permission and host-interaction requests for child
 	// agents. Root leaves it nil for backward-compatible events.
 	Identity *protocol.AgentRef
+	// RunningProcesses names the background processes that are still running,
+	// so compaction checkpoints can record them. Nil records none.
+	RunningProcesses func() []string
 	// SkillNames filters both restored and direct $name activations. Nil keeps
 	// the legacy unrestricted behavior for standalone Agent embedders; an empty
 	// non-nil map disables every persisted skill activation.

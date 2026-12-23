@@ -714,8 +714,8 @@ tool-call round trips through the real agent loop.
 | `process_logs` | Read combined managed-process output | read | Absolute retry-safe cursor, rollover count, UTF-8 sanitation, waits up to 10 minutes for output, a pattern, or exit; user steering ends a wait |
 | `process_stop` | Terminate and reap a managed process group | exec | Graceful group signal then bounded kill escalation; idempotent terminal stop |
 | `process_list` | List safe active-session process metadata | read | Running-first bounded inventory; excludes commands, environment, PIDs, and logs |
-| `grep` | Search text files with RE2 and line numbers | read | Pure Go; glob filter, case option, match/output caps |
-| `glob` | Match regular file paths | read | Pure Go; recursive `**` segments and result/output caps |
+| `grep` | Search text files with RE2 and line numbers | read | Pure Go; glob filter, case option, up to 10 context lines, files-only mode, match/output caps; matches grouped under their path |
+| `glob` | Match regular file paths | read | Pure Go; recursive `**` segments and result/output caps; long listings grouped by directory |
 | `ask_user` | Request one to three user decisions or free-form answers | read/interaction | TUI prompt, SDK callback, or RPC reply/reject; automatic Other choice |
 | `update_plan` | Emit a turn-local implementation checklist | read | Direct Default-mode schema; unavailable/rejected in Plan mode; not persisted |
 | `search_tools` | Find deferred tools by capability | read | Always-loaded recovery schema; returns top matching schemas |
@@ -1047,6 +1047,8 @@ hierarchical `.gitignore`/`.ignore`, bounded global/trusted-project YAML
 policy, hidden/generated defaults, and per-call soft-ignore overrides. Grep
 supports RE2, line numbers, case-insensitive search, path globs, and
 match/output caps. Glob supports ordinary path patterns plus recursive `**`.
+The grouped renderings are for the model. Calls made by plugin code are marked
+with `tools.WithProgramCaller` and keep one `path:line: text` result per line.
 
 ### Permissions and trust
 
@@ -1537,8 +1539,9 @@ prompts are assembled
 from the finalized child registry: MCP, process, shell, mutation, and recursive
 delegation guidance is included only when the corresponding capability is
 present. Root startup validates the active and explicitly configured child
-providers; other catalogs resolve on demand through context-aware manager
-callbacks.
+providers; a saved child selection that cannot be used is dropped with a
+diagnostic, and only one named by the caller fails startup. Other catalogs
+resolve on demand through context-aware manager callbacks.
 
 Parent and child transcripts never share a mutable cursor. Context forks use
 `ContextMessages`, strip unsafe or incomplete protocol artifacts, and repair

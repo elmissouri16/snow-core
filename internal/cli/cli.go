@@ -568,6 +568,7 @@ func runInteractiveOptions(cmd *cobra.Command, sessionPicker, requireExistingSes
 		return rpc.Main(ctx, opts)
 	}
 	if prompt != "" || mode == "print" || mode == "json" {
+		opts.NoUserInput = true // nobody can answer ask_user here
 		showUsage, _ := cmd.Flags().GetBool("usage")
 		return runPrint(ctx, opts, prompt, mode == "json", showUsage)
 	}

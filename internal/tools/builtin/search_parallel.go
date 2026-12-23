@@ -21,10 +21,12 @@ const (
 	// about an oversized line.
 	grepWholeFileBytes = 256 << 10
 	grepTextProbeBytes = 8 << 10
+	maxGrepContext     = 10
 )
 
 // grepLine is one rendered result line.
 type grepLine struct {
+	path  string // the file the line belongs to
 	text  string
 	match bool // false for the oversized-line notice
 }
@@ -34,6 +36,8 @@ type grepSearch struct {
 	literals   []string // every match contains one of these; empty means unknown
 	maxMatches int
 	maxOutput  int
+	context    int // lines shown around each match
+	filesOnly  bool
 }
 
 type grepJob struct {
@@ -122,19 +126,39 @@ func (s grepSearch) file(ctx context.Context, target searchFile, buf []byte) []g
 	}
 
 	var lines []grepLine
-	matches, size := 0, 0
+	matches, size, after := 0, 0, 0
+	var before []string // the preceding lines, not yet emitted
+	add := func(line grepLine) {
+		line.path = target.display
+		lines = append(lines, line)
+		size += len(line.text)
+	}
 	reader := bufio.NewReaderSize(source, 32*1024)
-	for number := 1; matches < s.maxMatches && size <= s.maxOutput; number++ {
+	for number := 1; (matches < s.maxMatches || after > 0) && size <= s.maxOutput; number++ {
 		line, oversized, readErr := readBoundedSearchLine(ctx, reader, maxSearchLineBytes)
 		text := strings.TrimSuffix(strings.TrimSuffix(line, "\n"), "\r")
 		switch {
 		case oversized:
-			lines = append(lines, grepLine{text: fmt.Sprintf("%s:%d: [skipped line larger than %d bytes]\n", target.display, number, maxSearchLineBytes)})
-			size += len(lines[len(lines)-1].text)
-		case len(line) > 0 && s.re.MatchString(text):
+			add(grepLine{text: fmt.Sprintf("%d: [skipped line larger than %d bytes]\n", number, maxSearchLineBytes)})
+			before, after = before[:0], max(0, after-1)
+		case len(line) > 0 && matches < s.maxMatches && s.re.MatchString(text):
 			matches++
-			lines = append(lines, grepLine{text: fmt.Sprintf("%s:%d: %s\n", target.display, number, truncate(text, searchLinePreviewBytes)), match: true})
-			size += len(lines[len(lines)-1].text)
+			if s.filesOnly {
+				return []grepLine{{path: target.display, match: true}}
+			}
+			for i, value := range before {
+				add(grepLine{text: fmt.Sprintf("%d- %s\n", number-len(before)+i, value)})
+			}
+			add(grepLine{text: fmt.Sprintf("%d: %s\n", number, truncate(text, searchLinePreviewBytes)), match: true})
+			before, after = before[:0], s.context
+		case len(line) > 0 && after > 0:
+			after--
+			add(grepLine{text: fmt.Sprintf("%d- %s\n", number, truncate(text, searchLinePreviewBytes))})
+		case s.context > 0 && len(line) > 0:
+			if len(before) == s.context {
+				before = before[1:]
+			}
+			before = append(before, truncate(text, searchLinePreviewBytes))
 		}
 		if readErr != nil {
 			break

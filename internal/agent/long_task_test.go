@@ -65,3 +65,14 @@ func TestLongTaskAfterEarlierTurnCompactsInsideTurnAndKeepsRequest(t *testing.T)
 		}
 	}
 }
+
+// A provider that reports no window must not leave a long task uncompacted.
+func TestUnknownContextWindowStillCompactsUnderPressure(t *testing.T) {
+	a, _ := setup(t, &scriptedProvider{}, tools.NewRegistry(), permission.ModeAllow)
+	a.model.ContextWindow = 0
+	a.opts.Compaction = CompactionOptions{AutoThresholdPercent: 80}
+	a.latestContextTokens = assumedContextWindow * 9 / 10
+	if !a.pressureCompactionDue(nil) {
+		t.Fatal("no compaction for a model without a reported window")
+	}
+}

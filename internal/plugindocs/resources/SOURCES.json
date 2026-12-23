@@ -5,7 +5,7 @@
     {
       "source": "docs/configuration.md",
       "resource": "docs/configuration.md",
-      "sha256": "b9ce5c3c844e11b4f02a7f74da85d36e89120aad0e436d462fbda3ddea8eb895"
+      "sha256": "fc7dcf4cda031e39858211602c9371099bc212a4819d27d64a92ccf1eb8a7c87"
     },
     {
       "source": "docs/goals.md",
@@ -75,7 +75,7 @@
     {
       "source": "docs/user-input.md",
       "resource": "docs/user-input.md",
-      "sha256": "9f82ee558c206df884a319e087dcc1d4fd9c237308b8b1e55c319adbee6acbf1"
+      "sha256": "822407f025771b190cad556596b192be56ef5d9b5b2e1ae383a6bf731ee9affe"
     },
     {
       "source": "examples/plugins/README.md",

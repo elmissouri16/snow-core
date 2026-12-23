@@ -200,13 +200,14 @@ func TestAppNewCleansInitializedPluginsOnLaterFailure(t *testing.T) {
 	home := t.TempDir()
 	t.Setenv("SNOW_HOME", home)
 	configPath := filepath.Join(home, "config.json")
-	if err := os.WriteFile(configPath, []byte(`{"subagents":{"enabled":true,"roles":{"general":{"model":"missing-model"}}}}`), 0o600); err != nil {
+	if err := os.WriteFile(configPath, []byte(`{"subagents":{"enabled":true}}`), 0o600); err != nil {
 		t.Fatal(err)
 	}
 	closed := 0
 	_, err := New(context.Background(), Options{
 		Provider: "fake", NoSession: true, Permission: "allow", CWD: t.TempDir(),
 		ConfigPath: configPath, GoPlugins: []publicplugin.Plugin{appCloseTrackingPlugin{closed: &closed}}, NoMCP: true,
+		SubagentModel: "missing-model",
 	})
 	if err == nil || !strings.Contains(err.Error(), "unavailable selection") {
 		t.Fatalf("constructor error = %v", err)

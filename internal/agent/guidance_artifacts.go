@@ -674,7 +674,11 @@ func (a *Agent) spillToolResult(ctx context.Context, toolName, callID string, co
 	if err != nil {
 		return content
 	}
-	preview := compact.PruneHistoricalToolResultsWithRefs([]protocol.Message{{Role: protocol.RoleTool, Content: content}}, threshold, threshold*3/4, threshold/4,
+	head, tail := threshold*3/4, threshold/4
+	if toolName == "bash" || toolName == "process_logs" {
+		head, tail = tail, head // failures and summaries are at the end of command output
+	}
+	preview := compact.PruneHistoricalToolResultsWithRefs([]protocol.Message{{Role: protocol.RoleTool, Content: content}}, threshold, head, tail,
 		func(protocol.Message, string) string { return ref.ID })
 	if len(preview) != 1 {
 		return content

@@ -5192,3 +5192,30 @@ these packages. No release containing the initial scan implementation was made.
 - **Evidence:** `CLAUDE.md` was never read and subdirectory `AGENTS.md` files were ignored.
 - **Remediation:** Fall back to `CLAUDE.md` and add subdirectory files when Snow first works there.
 - **Verification:** `TestCLAUDEStandsInForMissingAgents`, `TestImageNoteEmptyAnswerRetryAndNestedInstructions`
+
+## BUG-303: A stale saved provider or model stopped Snow from starting
+
+- **Status:** Resolved (verified)
+- **Evidence:** A saved provider that was disabled or unavailable, a model it no
+  longer listed, an unsupported saved reasoning effort, or a saved subagent
+  selection made `app.New` return an error, so the TUI could not be opened to
+  choose another.
+- **Remediation:** Fall back for that run with a diagnostic; keep errors for
+  explicit CLI and SDK selections.
+- **Verification:** `internal/app/startup_fallback_test.go`.
+
+## BUG-304: A model without a reported context window was never compacted
+
+- **Status:** Resolved (verified)
+- **Evidence:** Automatic compaction was skipped when `ContextWindow` was zero, so
+  a long task relied on the provider rejecting the request.
+- **Remediation:** Assume a 128,000-token window for compaction planning.
+- **Verification:** `TestUnknownContextWindowStillCompactsUnderPressure`.
+
+## BUG-305: Compaction could lose the plan and running processes
+
+- **Status:** Resolved (verified)
+- **Evidence:** The checklist and process IDs survived only if the summarizer
+  happened to mention them.
+- **Remediation:** Snow records both in the checkpoint itself.
+- **Verification:** `TestWorkStateKeepsUnfinishedPlanAcrossCompactions`.

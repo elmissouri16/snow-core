@@ -206,9 +206,13 @@ func New(ctx context.Context, opts Options) (result *App, retErr error) {
 			retErr = errors.Join(retErr, skillCatalog.Close())
 		}
 	}()
-	providerStartup, err := initializeProvider(opts, cfg, authStore, authService)
+	providerStartup, warning, err := startProvider(opts, &cfg, persistedCfg, authStore, authService)
 	if err != nil {
 		return nil, err
+	}
+	if warning != "" {
+		startup.projectSelectionApplied = false
+		configDiagnostics = append(configDiagnostics, config.Diagnostic{Path: configPath, Message: warning})
 	}
 	providerID := providerStartup.id
 	providerModules := providerStartup.modules
@@ -393,7 +397,11 @@ func New(ctx context.Context, opts Options) (result *App, retErr error) {
 	// Strict catalogs reject explicit/configured unknown IDs so they cannot
 	// bypass provider policy (for example, Zen's free-only boundary).
 	if model.ID != "" && !configuredFound && rejectsUnknownModels(prov) {
-		return nil, fmt.Errorf("app: model %q is not available for provider %s", model.ID, providerID)
+		if opts.Model != "" {
+			return nil, fmt.Errorf("app: model %q is not available for provider %s", model.ID, providerID)
+		}
+		configDiagnostics = append(configDiagnostics, config.Diagnostic{Path: configPath, Message: fmt.Sprintf("saved model %q is no longer available for provider %s; using its default for this run; choose another with /model", model.ID, providerID)})
+		model.ID = ""
 	}
 	// Account-scoped providers must not retain a configured model omitted by
 	// the selected account catalog. Other providers preserve explicit unknown
@@ -439,8 +447,7 @@ func New(ctx context.Context, opts Options) (result *App, retErr error) {
 	}
 
 	// Backend catalogs can withdraw an effort that an older interactive
-	// selection persisted. Repair only that remembered project tuple; explicit
-	// CLI/SDK and global fallback values remain strict startup errors.
+	// selection persisted. Repair that remembered project tuple.
 	if !model.SupportsThinkingLevel(thinking) && startup.projectSelectionApplied && opts.Thinking == "" {
 		selection, ok := persistedCfg.ProjectSelections[absCWD]
 		if ok && selection.Provider == providerID && selection.Model == model.ID && selection.Thinking == string(thinking) {
@@ -469,6 +476,14 @@ func New(ctx context.Context, opts Options) (result *App, retErr error) {
 				Message: fmt.Sprintf("reset project thinking from %q to off because model %q no longer advertises it", previous, model.ID),
 			})
 		}
+	}
+
+	// Any other saved effort the model cannot take is lowered for this run only.
+	if !model.SupportsThinkingLevel(thinking) && opts.Thinking == "" {
+		previous := thinking
+		thinking = supportedThinking(model, previous)
+		cfg.Thinking = string(thinking)
+		configDiagnostics = append(configDiagnostics, config.Diagnostic{Path: configPath, Message: fmt.Sprintf("model %q does not take thinking %q; using %q for this run", model.ID, previous, thinking)})
 	}
 
 	runtimeProviders := maps.Clone(providers)
@@ -547,34 +562,12 @@ func New(ctx context.Context, opts Options) (result *App, retErr error) {
 	// Collaboration tools are direct and registered before deferred-router
 	// indexing so the model always receives the complete control set together.
 	if cfg.Subagents.Enabled {
-		if err := runtimeSelection.preloadCatalogs(ctx, requiredSubagentProviders(cfg.Subagents, providerID)); err != nil {
-			return nil, fmt.Errorf("app: discover configured subagent providers: %w", err)
-		}
-
-		validateChildSelection := func(label, providerOverride, modelID string) error {
-			if providerOverride == "" && modelID == "" {
-				return nil
-			}
-			childProvider := providerOverride
-			if childProvider == "" {
-				childProvider = providerID
-			}
-			if _, _, err := runtimeSelection.childSelection(ctx, childProvider, modelID); err != nil {
-				return fmt.Errorf("app: %s references unavailable selection %s/%s: %w", label, childProvider, modelID, err)
-			}
-			return nil
-		}
-		if err := validateChildSelection("subagent defaults", cfg.Subagents.DefaultProvider, cfg.Subagents.DefaultModel); err != nil {
+		warnings, err := checkSubagentSelections(ctx, opts, &cfg, runtimeSelection, providerID)
+		if err != nil {
 			return nil, err
 		}
-		for name, role := range cfg.Subagents.Roles {
-			roleProvider := role.Provider
-			if roleProvider == "" {
-				roleProvider = cfg.Subagents.DefaultProvider
-			}
-			if err := validateChildSelection(fmt.Sprintf("subagent role %q", name), roleProvider, role.Model); err != nil {
-				return nil, err
-			}
+		for _, warning := range warnings {
+			configDiagnostics = append(configDiagnostics, config.Diagnostic{Path: configPath, Message: warning})
 		}
 		roles := make(map[string]subagent.Role, len(cfg.Subagents.Roles))
 		for name, role := range cfg.Subagents.Roles {
@@ -738,6 +731,7 @@ func New(ctx context.Context, opts Options) (result *App, retErr error) {
 		Artifacts:        artifactStore,
 		FileHistory:      fileHistory,
 		Retry:            agentRetryOptions(cfg.Retry),
+		RunningProcesses: runningProcesses(processManager),
 		Compaction: agent.CompactionOptions{RetainTokens: cfg.Compaction.RetainTokens, MinRetainedTurns: cfg.Compaction.MinRetainedTurns,
 			SummaryMaxTokens: cfg.Compaction.SummaryMaxTokens, Fallback: cfg.Compaction.Fallback, Guidance: cfg.Compaction.Guidance,
 			AutoThresholdPercent: cfg.Compaction.AutoThresholdPercent, ToolHistoryBudgetPercent: cfg.Compaction.ToolHistoryBudgetPercent,

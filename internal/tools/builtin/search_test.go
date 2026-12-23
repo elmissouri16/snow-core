@@ -86,7 +86,7 @@ func TestGrepMatchesLinesAndGlobFilters(t *testing.T) {
 		t.Fatalf("grep failed: %s", result.Content[0].Text)
 	}
 	out := result.Content[0].Text
-	for _, want := range []string{"main.go:1: needle", "main.go:2: needle", "pkg/nested/lib.go:1: NEEDLE"} {
+	for _, want := range []string{"main.go\n1: needle\n2: needle", "pkg/nested/lib.go\n1: NEEDLE"} {
 		if !strings.Contains(out, want) {
 			t.Fatalf("grep output missing %q: %q", want, out)
 		}
@@ -103,7 +103,7 @@ func TestGrepNormalizesCRLFAndUTF8SafePreview(t *testing.T) {
 	}
 	grep := NewGrep(NewPathGuard([]string{root}, root))
 	result, err := grep.Run(context.Background(), searchArgs(t, map[string]any{"pattern": "needle$"}), stubHost{cwd: root, roots: []string{root}})
-	if err != nil || result.IsError || !strings.Contains(result.Content[0].Text, "crlf.txt:1: needle") || strings.Contains(result.Content[0].Text, "\r") {
+	if err != nil || result.IsError || !strings.Contains(result.Content[0].Text, "crlf.txt\n1: needle") || strings.Contains(result.Content[0].Text, "\r") {
 		t.Fatalf("CRLF grep result=%+v err=%v", result, err)
 	}
 	preview := truncate(strings.Repeat("a", searchLinePreviewBytes-1)+"界tail", searchLinePreviewBytes)
@@ -124,7 +124,7 @@ func TestGrepBoundsOversizedLinesAndContinues(t *testing.T) {
 		t.Fatalf("grep result=%+v err=%v", result, err)
 	}
 	output := result.Content[0].Text
-	if !strings.Contains(output, "skipped line larger") || !strings.Contains(output, "large.txt:2: needle") {
+	if !strings.Contains(output, "skipped line larger") || !strings.Contains(output, "\n2: needle") {
 		t.Fatalf("oversized-line output = %q", output)
 	}
 }

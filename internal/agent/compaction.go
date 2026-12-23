@@ -49,14 +49,27 @@ func latestPersistedContextTokens(messages []protocol.Message) int {
 	return 0
 }
 
+// assumedContextWindow stands in for a model whose provider reports no window,
+// so long tasks on it still compact before the provider rejects them.
+const assumedContextWindow = 128_000
+
+// compactionModel is the active model with the window compaction plans for.
+func (a *Agent) compactionModel() protocol.Model {
+	model := a.Model()
+	if model.ContextWindow <= 0 {
+		model.ContextWindow = assumedContextWindow
+	}
+	return model
+}
+
 func (a *Agent) autoThresholdPercent() int {
 	return a.opts.Compaction.AutoThresholdPercent
 }
 
 func (a *Agent) pressureCompactionDue(messages []protocol.Message) bool {
 	threshold := a.autoThresholdPercent()
-	model := a.Model()
-	if threshold == 0 || model.ContextWindow <= 0 {
+	model := a.compactionModel()
+	if threshold == 0 {
 		return false
 	}
 	requestTools := a.requestToolSchemas()
@@ -82,8 +95,8 @@ func (a *Agent) pressureCompactionDue(messages []protocol.Message) bool {
 
 func (a *Agent) toolHistoryCompactionDue(messages []protocol.Message) bool {
 	percent := a.opts.Compaction.ToolHistoryBudgetPercent
-	model := a.Model()
-	if percent <= 0 || model.ContextWindow <= 0 || len(messages) == 0 {
+	model := a.compactionModel()
+	if percent <= 0 || len(messages) == 0 {
 		return false
 	}
 	a.mu.RLock()
@@ -296,7 +309,7 @@ func (a *Agent) compactActiveContext(ctx context.Context, trigger compactionTrig
 
 func (a *Agent) compactActiveContextMessages(ctx context.Context, trigger compactionTrigger, msgs []protocol.Message) (protocol.CompactionResult, error) {
 	automatic := trigger != compactionManual
-	model := a.Model()
+	model := a.compactionModel()
 	plan := a.planCompaction(model, trigger, msgs)
 	result := protocol.CompactionResult{SummarizedMessages: len(plan.CompactionCandidates), RetainedMessages: len(msgs) - len(plan.CompactionCandidates), Automatic: automatic}
 	message := fmt.Sprintf("compacting %d messages", result.SummarizedMessages)
@@ -366,6 +379,11 @@ func (a *Agent) compactActiveContextMessages(ctx context.Context, trigger compac
 	transcriptRef, transcriptErr := a.saveCompactedToolTranscript(ctx, plan.CompactionCandidates, plan.BoundaryID)
 	manifestRefs := boundedCompactionReferences(retainedRefs, transcriptRef)
 	summary = rebuildCompactionRetrievalSection(summary, manifestRefs)
+	var running []string
+	if a.opts.RunningProcesses != nil {
+		running = a.opts.RunningProcesses()
+	}
+	summary = compact.WithWorkState(summary, plan.CompactionCandidates, msgs[len(plan.CompactionCandidates):], running)
 	result.Summary = summary
 	result.UsedFallback = usedFallback
 	if _, err := compact.Apply(ctx, a.opts.Session, func(context.Context, []protocol.Message) (string, error) { return summary, nil }, plan); err != nil {

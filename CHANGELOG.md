@@ -5,8 +5,26 @@ also include the generated GitHub comparison for the tagged commit.
 
 ## [Unreleased]
 
+### Changed
+
+- `grep` can return context lines around matches or only the matching file paths.
+  It now prints each path once above its matches, and a long `glob` listing is
+  grouped by directory. Plugins still receive `path:line: text`.
+- A long `bash` or `process_logs` result kept as an artifact shows mostly its end,
+  where errors and summaries are.
+- Skill descriptions are shortened in the skill list, and skill names are listed
+  in one tool schema instead of three.
+- Print and JSON modes no longer offer `ask_user`, which nothing could answer.
+
 ### Fixed
 
+- A task on a model whose provider reports no context window is now compacted
+  automatically, assuming a 128,000-token window.
+- An unfinished plan and running background processes are recorded in the
+  compaction checkpoint, so a long task does not lose track of them.
+- Snow starts when a saved provider, model, reasoning effort, or subagent
+  selection no longer works. It uses another one for that run and says so.
+  Choices made with flags or SDK options are still rejected.
 - A long task can be compacted after earlier turns, instead of failing with
   `prompt is too long`. Your messages survive compaction word for word, the
   summary is asked for explicitly, a cut-off summary is retried, and overflow can

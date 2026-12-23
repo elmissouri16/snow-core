@@ -389,13 +389,21 @@ clear skills, reduce configured guidance, or select a larger-window model.
 Project configuration cannot raise this global operator limit.
 
 Model capabilities remain authoritative. An explicit CLI/SDK reasoning level
-that is not advertised by the selected model is rejected. If model discovery
-returns no models, startup temporarily uses `off` for a saved
-effort and reports a diagnostic so login and `/model` remain accessible. Saved
-global and project settings remain unchanged; explicit CLI/SDK efforts still
-require advertised support. If refreshed backend metadata withdraws a previously
-remembered project effort, startup resets that project tuple to `off` and reports
-a configuration diagnostic. In the TUI,
+that is not advertised by the selected model is rejected. A saved setting that no
+longer works does not stop startup. Snow reports a diagnostic and, for that run:
+
+- uses another provider when the saved one cannot be opened, trying the global
+  `default_provider` and then OpenCode Go;
+- uses the provider's default model when the saved model is gone;
+- lowers a saved reasoning effort to the strongest one the model supports, or
+  `off`;
+- ignores a saved subagent provider or model that cannot be used.
+
+This applies only when the run names no provider or model of its own. If model
+discovery returns no models, startup uses `off` for a saved effort so login and
+`/model` remain accessible. Saved global settings are not rewritten. If refreshed
+backend metadata withdraws a previously remembered project effort, startup resets
+that project tuple to `off`. In the TUI,
 selecting a model that does not support the current level likewise atomically
 resets thinking to `off`, persists the provider/model/effort tuple for the
 active working directory, and reports the adjustment instead of leaving the
@@ -659,6 +667,11 @@ fallback and is sanitized from carried prior-checkpoint text. Complete
 provider-private continuity disappears from model context
 only with its owning old turns; opaque state is never truncated alone.
 
+When a model's provider reports no context window, automatic compaction assumes
+128,000 tokens. Snow also records in each checkpoint the latest unfinished
+`update_plan` checklist, if it is no longer in the retained messages, and the
+IDs and names of running background processes.
+
 If compacted history contains tools, Snow also saves one private transcript of
 exact text, arguments, result metadata, and image metadata (excluding image
 payloads, private reasoning, and provider continuity) and inserts its verified
@@ -670,7 +683,8 @@ emits a lifecycle warning instead of advertising unavailable retrieval.
 Oversized new plain-text results continue to spill individually under
 `$SNOW_HOME/artifacts` with bounded previews. `artifact_read` and
 `artifact_grep` retrieve bounded fragments without adding that directory to
-ordinary file-tool roots. If a provider explicitly reports that a request
+ordinary file-tool roots. The preview keeps mostly the start of a result, except
+for `bash` and `process_logs`, where it keeps mostly the end. If a provider explicitly reports that a request
 exceeds its context window, Snow attempts one automatic compaction and one
 retry; it never loops. Project configuration cannot change automatic or
 artifact thresholds. Project `guidance` is additive; it cannot remove the

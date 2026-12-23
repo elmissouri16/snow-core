@@ -97,16 +97,13 @@ func (t *ActivateTool) Run(ctx context.Context, raw json.RawMessage, _ tools.Too
 // agent owns the active set and durable marker; the catalog constrains names.
 type DeactivateTool struct{ Catalog *Registry }
 
+// Schema leaves the names out: the listing and activate_skill already carry
+// them, and every copy is sent with every request. Run validates the name.
 func (t *DeactivateTool) Schema() tools.ToolSchema {
-	names := make([]string, 0, len(t.Catalog.ordered)+1)
-	for _, skill := range t.Catalog.ordered {
-		names = append(names, skill.Name)
-	}
-	names = append(names, "*")
 	params, _ := json.Marshal(map[string]any{
 		"type": "object", "required": []string{"name"},
 		"properties": map[string]any{"name": map[string]any{
-			"type": "string", "enum": names,
+			"type":        "string",
 			"description": "Active skill name, or * to deactivate all active skills.",
 		}},
 	})
@@ -146,14 +143,10 @@ func (t *DeactivateTool) Run(ctx context.Context, raw json.RawMessage, _ tools.T
 type ReadResourceTool struct{ Catalog *Registry }
 
 func (t *ReadResourceTool) Schema() tools.ToolSchema {
-	names := make([]string, 0, len(t.Catalog.ordered))
-	for _, skill := range t.Catalog.ordered {
-		names = append(names, skill.Name)
-	}
 	params, _ := json.Marshal(map[string]any{
 		"type": "object", "required": []string{"name", "path"},
 		"properties": map[string]any{
-			"name": map[string]any{"type": "string", "enum": names, "description": "Discovered skill name."},
+			"name": map[string]any{"type": "string", "description": "Discovered skill name."},
 			"path": map[string]any{"type": "string", "description": "Skill-root-relative resource path."},
 		},
 	})

@@ -27,7 +27,7 @@ func NewGrep(guard *PathGuard) *Grep {
 func (g *Grep) Schema() tools.ToolSchema {
 	return tools.ToolSchema{
 		Name:        "grep",
-		Description: "Search one file or recursively search regular text files within allowed roots using a Go RE2 expression. Returns bounded path, line number, and matching text; respects ignore rules by default and never follows symlinks.",
+		Description: "Search one file or recursively search regular text files within allowed roots using a Go RE2 expression. Results are grouped under each file path as 'line: text' for matches and 'line- text' for context; respects ignore rules by default and never follows symlinks.",
 		Parameters: json.RawMessage(`{
 			"type": "object",
 			"required": ["pattern"],
@@ -37,6 +37,8 @@ func (g *Grep) Schema() tools.ToolSchema {
 				"glob": {"type": "string", "description": "Filename/path glob filter, for example '*.go' or '**/*.md'. Empty matches all files."},
 				"ignore_case": {"type": "boolean", "default": false},
 				"max_matches": {"type": "integer", "description": "Per-call match cap. Omitted or non-positive uses the configured cap, which defaults to 1000; this can lower but not raise that cap."},
+				"context": {"type": "integer", "minimum": 0, "maximum": 10, "description": "Lines to show before and after each match; use it instead of reading the file."},
+				"files_only": {"type": "boolean", "description": "Return only the paths of matching files."},
 				"hidden": {"type": "boolean", "description": "Include hidden files/directories for this call"},
 				"include_ignored": {"type": "boolean", "description": "Bypass soft ignore rules (never .git or symlinks)"},
 				"exclude": {"type": "array", "items":{"type":"string"}, "description":"Additional path globs to exclude"}
@@ -102,7 +104,8 @@ func (g *Grep) Run(ctx context.Context, args json.RawMessage, host tools.ToolHos
 		maxOutput = defaultSearchOutputBytes
 	}
 
-	search := grepSearch{re: re, literals: requiredLiterals(pattern), maxMatches: maxMatches, maxOutput: maxOutput}
+	search := grepSearch{re: re, literals: requiredLiterals(pattern), maxMatches: maxMatches, maxOutput: maxOutput,
+		context: min(max(a.Context, 0), maxGrepContext), filesOnly: a.FilesOnly}
 	walk := func(ctx context.Context, visit func(searchFile) error) error {
 		return walkSearchFiles(ctx, root, guard, searchWalkOptions{PolicyRoot: searchPolicyRoot(root, host), Policy: g.Policy, Hidden: a.Hidden, IncludeIgnored: a.IncludeIgnored, Exclude: a.Exclude}, func(file searchFile) error {
 			file.display = relativeSearchPath(root, file.path, rootIsFile)
@@ -118,17 +121,33 @@ func (g *Grep) Run(ctx context.Context, args json.RawMessage, host tools.ToolHos
 	var out strings.Builder
 	matches := 0
 	truncated := false
+	current := ""
+	flat := tools.ProgramCaller(ctx)
 	walkErr := search.run(ctx, walk, func(line grepLine) bool {
+		// Past the limit, only the last match's trailing context still belongs.
+		if matches >= maxMatches && (line.match || line.path != current) {
+			return false
+		}
 		if line.match {
 			matches++
 		}
-		if out.Len()+len(line.text) > maxOutput {
+		text := line.text
+		switch {
+		case search.filesOnly:
+			text = line.path + "\n"
+		case flat:
+			text = line.path + ":" + text
+		case line.path != current:
+			text = line.path + "\n" + text
+		}
+		if out.Len()+len(text) > maxOutput {
 			truncated = true
 			return false
 		}
-		out.WriteString(line.text)
-		truncated = line.match && matches >= maxMatches
-		return !truncated
+		current = line.path
+		out.WriteString(text)
+		truncated = truncated || matches >= maxMatches
+		return !truncated || search.context > 0
 	})
 	if walkErr != nil {
 		return tools.ErrorResult(fmt.Errorf("grep: %w", walkErr)), nil
@@ -143,7 +162,7 @@ func (g *Grep) Run(ctx context.Context, args json.RawMessage, host tools.ToolHos
 		if matches >= maxMatches {
 			out.WriteString(fmt.Sprintf("[max matches reached: %d]\n", maxMatches))
 		} else {
-			out.WriteString("[output truncated]\n")
+			out.WriteString("[output truncated; narrow the pattern, path, or glob]\n")
 		}
 	}
 	return tools.TextResult(out.String()), nil

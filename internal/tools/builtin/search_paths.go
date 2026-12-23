@@ -3,6 +3,7 @@ package builtin
 import (
 	"fmt"
 	"os"
+	pathpkg "path"
 	"path/filepath"
 	"slices"
 	"strings"
@@ -113,4 +114,42 @@ func skippedDirsNote(policyRoot string, policy config.EffectiveSearchPolicy, inc
 	}
 	slices.Sort(skipped)
 	return fmt.Sprintf(" (not searched: %s; set include_ignored=true to include)", strings.Join(skipped, ", "))
+}
+
+// groupedGlobBytes is the size above which a listing names each directory once.
+const groupedGlobBytes = 4 << 10
+
+// listPaths renders sorted paths, one per line. A long listing puts each
+// directory on its own line with its files indented below.
+func listPaths(paths []string) string {
+	plain := strings.Join(paths, "\n") + "\n"
+	if len(plain) <= groupedGlobBytes {
+		return plain
+	}
+	files := make(map[string][]string)
+	var dirs []string
+	for _, path := range paths {
+		dir, name := pathpkg.Split(path)
+		if _, ok := files[dir]; !ok {
+			dirs = append(dirs, dir)
+		}
+		files[dir] = append(files[dir], name)
+	}
+	slices.Sort(dirs)
+	var out strings.Builder
+	out.WriteString("Indented files are inside the directory line above them.\n")
+	for _, dir := range dirs {
+		indent := ""
+		if dir != "" {
+			out.WriteString(dir + "\n")
+			indent = "  "
+		}
+		for _, name := range files[dir] {
+			out.WriteString(indent + name + "\n")
+		}
+	}
+	if out.Len() >= len(plain) {
+		return plain
+	}
+	return out.String()
 }

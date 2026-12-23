@@ -34,7 +34,8 @@ type Options struct {
 	NoUserInput bool
 	// Editor connects the file and shell tools to a code editor.
 	Editor Editor
-	// ReadPageBytes bounds one read result; zero leaves only MaxOutputBytes.
+	// ReadPageBytes bounds one read or search result, so it ends on a whole line
+	// instead of being cut in the middle later; zero leaves only MaxOutputBytes.
 	ReadPageBytes int
 }
 
@@ -73,6 +74,12 @@ func RegisterBuiltins(reg tools.Registry, opts Options) error {
 		webfetch.MaxOutputBytes = opts.MaxOutputBytes
 	}
 	read.PageBytes = opts.ReadPageBytes
+	if opts.ReadPageBytes > 0 {
+		// Leave room for the closing note.
+		limit := max(512, opts.ReadPageBytes-256)
+		grep.MaxOutputBytes = min(grep.MaxOutputBytes, limit)
+		glob.PageBytes = limit
+	}
 	if opts.SearchMaxMatches > 0 {
 		grep.MaxMatches = opts.SearchMaxMatches
 	}

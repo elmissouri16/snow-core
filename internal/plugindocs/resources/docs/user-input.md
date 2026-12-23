@@ -150,10 +150,9 @@ clearing the pending request, allowing the client to correct and resend them.
 
 ### Print and JSON
 
-These one-shot surfaces have no input channel. If the model invokes
-`ask_user`, the call immediately becomes an unavailable-input tool error and
-the agent may continue or finish normally. The process never blocks waiting
-for input.
+These one-shot surfaces have no input channel, so `ask_user` and
+`request_user_input` are not offered to the model. The process never blocks
+waiting for input.
 
 ## Plan-mode alias
 

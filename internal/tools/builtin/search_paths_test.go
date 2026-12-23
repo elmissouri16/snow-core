@@ -33,7 +33,7 @@ func TestSearchBracesNestedBuildAndReadablePaths(t *testing.T) {
 	if got := run(glob, map[string]any{"pattern": "**/*.{go,js}"}); got != "internal/build/a.go\ninternal/web/b.js\n" {
 		t.Fatalf("glob = %q", got)
 	}
-	if got := run(grep, map[string]any{"pattern": "needle", "path": "internal", "glob": "*.{go,md}"}); got != "internal/build/a.go:1: needle\n" {
+	if got := run(grep, map[string]any{"pattern": "needle", "path": "internal", "glob": "*.{go,md}"}); got != "internal/build/a.go\n1: needle\n" {
 		t.Fatalf("grep = %q", got)
 	}
 	if got := run(glob, map[string]any{"pattern": "out.go"}); !strings.Contains(got, "not searched: build/") {

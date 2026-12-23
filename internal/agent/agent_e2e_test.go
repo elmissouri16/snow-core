@@ -301,7 +301,7 @@ func TestAgentEndToEndBuiltinWorkflow(t *testing.T) {
 	if !strings.Contains(msgs[5].Content[0].Text, "shell-output") {
 		t.Fatalf("bash result = %q, want command output", msgs[5].Content[0].Text)
 	}
-	if !strings.Contains(msgs[6].Content[0].Text, "note.txt") || !strings.Contains(msgs[7].Content[0].Text, "note.txt:1: after") {
+	if !strings.Contains(msgs[6].Content[0].Text, "note.txt") || !strings.Contains(msgs[7].Content[0].Text, "note.txt\n1: after") {
 		t.Fatalf("search results = glob %q, grep %q", msgs[6].Content[0].Text, msgs[7].Content[0].Text)
 	}
 	if msgs[1].Usage == nil || msgs[1].Usage.Total != 18 {
