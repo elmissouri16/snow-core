@@ -41,8 +41,13 @@ func (t *remoteTool) Run(ctx context.Context, raw json.RawMessage, _ tools.ToolH
 	if !t.runtime.liveToolMatches(t.remoteName, t.schema.Parameters) {
 		return tools.ErrorResult(fmt.Errorf("mcp %s %s: cached tool changed or was removed after reconnect; refresh discovery and retry", t.runtime.spec.ID, t.remoteName)), nil
 	}
-	result, err := session.CallTool(ctx, &sdkmcp.CallToolParams{Name: t.remoteName, Arguments: args})
+	callCtx, cancel := context.WithTimeout(ctx, t.runtime.manager.callTimeout())
+	defer cancel()
+	result, err := session.CallTool(callCtx, &sdkmcp.CallToolParams{Name: t.remoteName, Arguments: args})
 	if err != nil {
+		if ctx.Err() == nil && errors.Is(callCtx.Err(), context.DeadlineExceeded) {
+			return tools.ErrorResult(fmt.Errorf("mcp %s %s: no response after %s; the call may still have taken effect", t.runtime.spec.ID, t.remoteName, t.runtime.manager.callTimeout())), nil
+		}
 		return tools.ErrorResult(t.runtime.safeRuntimeError("tool call", err)), nil
 	}
 	blocks := convertContents(result.Content)
@@ -132,6 +137,8 @@ func (t *bridgeTool) Run(ctx context.Context, raw json.RawMessage, _ tools.ToolH
 		return t.failure(err), nil
 	}
 	defer release()
+	ctx, cancel := context.WithTimeout(ctx, t.runtime.manager.callTimeout())
+	defer cancel()
 	if !t.runtime.liveBridgeAvailable(t.kind) {
 		return tools.ErrorResult(fmt.Errorf("mcp %s %s: cached capability changed or was removed after reconnect; refresh discovery and retry", t.runtime.spec.ID, t.kind)), nil
 	}
@@ -343,18 +350,34 @@ func convertResource(content *sdkmcp.ResourceContents) []protocol.ContentBlock {
 	return []protocol.ContentBlock{protocol.NewTextBlock(fmt.Sprintf("resource %s (%s, %d bytes, base64):\n%s", content.URI, content.MIMEType, len(content.Blob), base64.StdEncoding.EncodeToString(content.Blob)))}
 }
 
+// maxImageBytes bounds the images of one result. They are limited apart from
+// text, so a screenshot cannot push the text around it out of the result.
+const maxImageBytes = 5 << 20
+
 func boundBlocks(blocks []protocol.ContentBlock, max int) []protocol.ContentBlock {
 	if max <= 0 {
 		return blocks
 	}
-	remaining := max
+	remaining, imageRemaining := max, maxImageBytes
 	out := make([]protocol.ContentBlock, 0, len(blocks))
 	truncated := false
 	for _, block := range blocks {
+		if block.Type == protocol.BlockImage {
+			if len(block.Data) > imageRemaining {
+				out = append(out, protocol.NewTextBlock(fmt.Sprintf("[image omitted: %d KB is over the MCP image limit]", len(block.Data)/1024)))
+				continue
+			}
+			imageRemaining -= len(block.Data)
+			out = append(out, block)
+			continue
+		}
 		size := len(block.Text) + len(block.Data)
 		if size <= remaining {
 			out = append(out, block)
 			remaining -= size
+			continue
+		}
+		if truncated {
 			continue
 		}
 		truncated = true
@@ -362,7 +385,7 @@ func boundBlocks(blocks []protocol.ContentBlock, max int) []protocol.ContentBloc
 			block.Text = boundText(block.Text, remaining)
 			out = append(out, block)
 		}
-		break
+		remaining = 0
 	}
 	if truncated {
 		out = append(out, protocol.NewTextBlock("… [MCP output truncated]"))

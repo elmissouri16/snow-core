@@ -89,7 +89,21 @@ func (p *Provider) buildBody(req protocol.ChatRequest) ([]byte, error) {
 	if req.System != "" {
 		oreq.Messages = append(oreq.Messages, openAIMessage{Role: "system", Content: req.System})
 	}
+	// Chat Completions tool messages are text only. Their images follow the
+	// whole batch of results in one user message.
+	var toolImages []openAIContentPart
+	flushToolImages := func() {
+		if len(toolImages) == 0 {
+			return
+		}
+		parts := append([]openAIContentPart{{Type: "text", Text: "Images returned by the tool calls above:"}}, toolImages...)
+		oreq.Messages = append(oreq.Messages, openAIMessage{Role: "user", Content: parts})
+		toolImages = nil
+	}
 	for _, m := range req.Messages {
+		if m.Role != protocol.RoleTool {
+			flushToolImages()
+		}
 		if m.Role == protocol.RoleInternal {
 			fragment := protocol.InternalContextFragment{Source: m.InternalContextSource, Text: textContent(m)}
 			if err := fragment.Validate(); err != nil {
@@ -106,7 +120,15 @@ func (p *Provider) buildBody(req protocol.ChatRequest) ([]byte, error) {
 			om.ReasoningContent = thinkingContent(m)
 		}
 		oreq.Messages = append(oreq.Messages, om)
+		if m.Role == protocol.RoleTool {
+			for _, block := range m.Content {
+				if block.Type == protocol.BlockImage {
+					toolImages = append(toolImages, imagePart(block))
+				}
+			}
+		}
 	}
+	flushToolImages()
 	for _, fragment := range req.InternalContext {
 		if err := fragment.Validate(); err != nil {
 			return nil, err
@@ -270,14 +292,18 @@ func messageContent(m protocol.Message) any {
 				parts = append(parts, openAIContentPart{Type: "text", Text: text})
 			}
 		case protocol.BlockImage:
-			mime := strings.ToLower(strings.TrimSpace(block.MIMEType))
-			if mime == "" {
-				mime = "image/png"
-			}
-			parts = append(parts, openAIContentPart{Type: "image_url", ImageURL: &openAIImageURLPart{URL: "data:" + mime + ";base64," + base64.StdEncoding.EncodeToString(block.Data)}})
+			parts = append(parts, imagePart(block))
 		}
 	}
 	return parts
+}
+
+func imagePart(block protocol.ContentBlock) openAIContentPart {
+	mime := strings.ToLower(strings.TrimSpace(block.MIMEType))
+	if mime == "" {
+		mime = "image/png"
+	}
+	return openAIContentPart{Type: "image_url", ImageURL: &openAIImageURLPart{URL: "data:" + mime + ";base64," + base64.StdEncoding.EncodeToString(block.Data)}}
 }
 
 // textContent joins the representable text of a message. Thinking blocks are

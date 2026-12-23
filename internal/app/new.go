@@ -718,6 +718,7 @@ func New(ctx context.Context, opts Options) (result *App, retErr error) {
 		ToolGuidance:              runtimeToolGuidance(),
 		FixedContextBudgetPercent: cfg.FixedContextBudgetPercent,
 		FinishCheck:               cfg.FinishCheck,
+		NestedInstructions:        nestedInstructions(loader, absCWD),
 		SystemPrompt:              systemPrompt,
 		Model:                     model,
 		Thinking:                  thinking,

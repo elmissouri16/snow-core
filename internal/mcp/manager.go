@@ -37,12 +37,14 @@ type Declaration struct {
 
 // Options configure an MCP manager.
 type Options struct {
-	CWD             string
-	Roots           []string
-	HostName        string
-	HostVersion     string
-	MaxOutputBytes  int
-	RefreshTimeout  time.Duration
+	CWD            string
+	Roots          []string
+	HostName       string
+	HostVersion    string
+	MaxOutputBytes int
+	RefreshTimeout time.Duration
+	// CallTimeout bounds one tool call; zero uses ten minutes.
+	CallTimeout     time.Duration
 	RefreshDebounce time.Duration
 	// CacheRoot is Snow's private application directory. Empty disables the
 	// durable MCP catalog cache.
@@ -132,4 +134,13 @@ func (m *Manager) now() time.Time {
 		return m.opts.Now()
 	}
 	return time.Now()
+}
+
+const defaultCallTimeout = 10 * time.Minute
+
+func (m *Manager) callTimeout() time.Duration {
+	if m.opts.CallTimeout > 0 {
+		return m.opts.CallTimeout
+	}
+	return defaultCallTimeout
 }

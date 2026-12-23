@@ -5164,3 +5164,31 @@ these packages. No release containing the initial scan implementation was made.
 - **Evidence:** Adapters read only `cache_creation_input_tokens`; OpenAI reports `cache_write_tokens`.
 - **Remediation:** Read both.
 - **Verification:** Full Go tests. No live response with a nonzero write was observed.
+
+## BUG-299: A tool image could leave a session failing on every request
+
+- **Status:** Resolved (verified)
+- **Evidence:** On a model without vision, an MCP screenshot failed the turn and every resume. Chat Completions sent a tool image as empty content, and an oversized MCP image removed the text after it.
+- **Remediation:** Note in place of unreadable images, tool images follow the results in a user message, and images are bounded apart from text.
+- **Verification:** `TestImageNoteEmptyAnswerRetryAndNestedInstructions`, `TestToolImagesFollowTheToolResults`, `TestImageDoesNotCrowdOutText`
+
+## BUG-300: A hung MCP tool call blocked the turn forever
+
+- **Status:** Resolved (verified)
+- **Evidence:** `timeout_ms` covers connecting only.
+- **Remediation:** Each tool and resource call is bounded to ten minutes.
+- **Verification:** Full Go tests; the timeout itself has no test.
+
+## BUG-301: Cut-off or missing answers ended the turn
+
+- **Status:** Resolved (verified)
+- **Evidence:** Two truncated tool calls ended the turn without saying to split; reasoning with no answer ended it silently; `insufficient_system_resource` and `content_filter` finishes looked complete.
+- **Remediation:** Three corrective rounds with guidance, up to two retries of a reasoning-only reply, a retry for resource exhaustion, and an error for filtering.
+- **Verification:** `TestRepeatedLengthTruncationStopsAfterThreeCorrectiveRounds`, `TestImageNoteEmptyAnswerRetryAndNestedInstructions`
+
+## BUG-302: Project instructions were not loaded
+
+- **Status:** Resolved (verified)
+- **Evidence:** `CLAUDE.md` was never read and subdirectory `AGENTS.md` files were ignored.
+- **Remediation:** Fall back to `CLAUDE.md` and add subdirectory files when Snow first works there.
+- **Verification:** `TestCLAUDEStandsInForMissingAgents`, `TestImageNoteEmptyAnswerRetryAndNestedInstructions`

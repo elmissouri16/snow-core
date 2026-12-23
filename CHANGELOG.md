@@ -20,6 +20,15 @@ also include the generated GitHub comparison for the tagged commit.
 - The tools that read spilled tool results are always available.
 - Tools loaded on demand stay loaded for the session, so a new message no longer
   reshuffles the tool list and loses the prompt cache.
+- `CLAUDE.md` is read where there is no `AGENTS.md`, and instruction files in
+  subdirectories apply once Snow works there.
+- A model without vision gets a note instead of a tool's image, rather than every
+  later request failing. Chat Completions receives tool images, and a large MCP
+  image no longer removes the text after it.
+- An MCP call with no response after ten minutes returns an error.
+- A large write cut off by the output limit is told to split the work and gets
+  more attempts, a reply with only reasoning is asked again, and answers cut off
+  by provider resources or content filters are no longer treated as complete.
 - Cache writes reported by OpenAI are counted, and `openai-compatible` requests
   to `api.openai.com` send a prompt cache key.
 - A turn no longer ends after two refused shell commands. The refusal names what

@@ -104,6 +104,9 @@ type Options struct {
 	// FinishCheck asks once for verification when a turn would end with file
 	// changes that no successful command followed.
 	FinishCheck bool
+	// NestedInstructions returns the instruction files that apply to a path
+	// below the working directory.
+	NestedInstructions func(path string) []NestedInstruction
 	// FileHistory preserves originals of built-in file edits for rewinding.
 	// Subagents share the root's store so their edits belong to its turn.
 	FileHistory FileHistory
@@ -224,6 +227,9 @@ type Agent struct {
 	baseDeferred     []string
 	searchedDeferred []string
 	loadedDeferred   []string // routed tools sent earlier in this session
+
+	seenInstructions    map[string]bool
+	pendingInstructions []protocol.InternalContextFragment
 	// queuedInputs are in-memory until a safe provider boundary persists them as
 	// ordinary user messages. queueAccepting closes atomically with the final
 	// empty check so an accepted input can never become stranded.
@@ -294,6 +300,8 @@ type toolBatchResult struct {
 	Dispatched int
 	// Refused counts calls that were checked and turned down before running.
 	Refused int
+	// Truncated counts calls dropped because the response hit its output limit.
+	Truncated int
 }
 
 // progressHost preserves the host contract while making tool progress visible

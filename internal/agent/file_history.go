@@ -84,7 +84,10 @@ func (a *Agent) oneTimeContext() []protocol.InternalContextFragment {
 	if a.finish.cutOff {
 		fragments = append(fragments, protocol.InternalContextFragment{Source: "length-limit", Text: lengthContinueText})
 	}
-	return fragments
+	if a.finish.nudge {
+		fragments = append(fragments, protocol.InternalContextFragment{Source: "empty-answer", Text: emptyAnswerText})
+	}
+	return append(fragments, a.pendingInstructions...)
 }
 
 func (a *Agent) oneTimeContextDelivered() {
@@ -92,5 +95,7 @@ func (a *Agent) oneTimeContextDelivered() {
 	a.rewindNote = ""
 	a.finish.pending = false
 	a.finish.cutOff = false
+	a.finish.nudge = false
+	a.pendingInstructions = nil
 	a.mu.Unlock()
 }

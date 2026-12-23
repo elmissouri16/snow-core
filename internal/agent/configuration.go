@@ -491,6 +491,8 @@ func (a *Agent) setSessionAdmitted(st session.Store, publish bool) error {
 	}
 	a.opts.Session = st
 	a.loadedDeferred = nil
+	a.forgetNestedInstructionsLocked()
+	a.pendingInstructions = nil
 	clear(a.artifactRefs)
 	a.activeSkills = restoreActiveSkills(st, a.opts.Registry, a.opts.ToolHost, a.opts.SkillNames)
 	a.mode = mode

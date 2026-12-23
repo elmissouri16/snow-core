@@ -241,7 +241,7 @@ func TestLengthTruncatedToolCallsReceiveErrorsWithoutExecution(t *testing.T) {
 	}
 }
 
-func TestRepeatedLengthTruncationStopsAfterOneCorrectiveRound(t *testing.T) {
+func TestRepeatedLengthTruncationStopsAfterThreeCorrectiveRounds(t *testing.T) {
 	runs := 0
 	tool := &testTool{
 		name:   "read",
@@ -264,7 +264,7 @@ func TestRepeatedLengthTruncationStopsAfterOneCorrectiveRound(t *testing.T) {
 	if err == nil || !strings.Contains(err.Error(), "repeated tool batches produced only synthetic") {
 		t.Fatalf("Prompt error=%v", err)
 	}
-	if provider.call != 2 || runs != 0 {
+	if provider.call != 4 || runs != 0 {
 		t.Fatalf("provider calls=%d tool runs=%d", provider.call, runs)
 	}
 }

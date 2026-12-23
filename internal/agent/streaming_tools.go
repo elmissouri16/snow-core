@@ -278,7 +278,7 @@ streamLoop:
 		switch stop {
 		case protocol.StopLength:
 			returnedStop = protocol.StopToolUse
-			pendingToolError = "tool call was not executed because model output was truncated; arguments may be incomplete"
+			pendingToolError = "tool call was not executed because model output was truncated; arguments may be incomplete. Split the work into smaller calls, for example write a large file in parts with write then edit"
 		case protocol.StopStop:
 			persistedStop = protocol.StopToolUse
 			returnedStop = protocol.StopToolUse
@@ -297,6 +297,7 @@ streamLoop:
 
 	collector.Finish()
 	content = assistantResponseContentWithProviderData(thinkingBuf.String(), providerData, collector.Blocks())
+	a.noteAnswer(collector.Blocks(), len(toolOrder), thinkingBuf.Len() > 0)
 	for _, id := range toolOrder {
 		if cb, ok := toolCalls[id]; ok {
 			// RawMessage must contain valid JSON for SQLite/JSONL persistence.
@@ -493,6 +494,7 @@ func (a *Agent) executeToolCalls(ctx context.Context) (toolBatchResult, error) {
 			return result, err
 		}
 		if forcedError != "" {
+			result.Truncated++
 			msg := protocol.NewToolResultMessage(newID(), parent, cb.ToolCallID, cb.Name,
 				[]protocol.ContentBlock{protocol.NewTextBlock("Error: " + forcedError)}, true)
 			if err := a.appendToolResult(parent, msg); err != nil {
@@ -897,6 +899,7 @@ func (a *Agent) executeOne(ctx context.Context, cb protocol.ContentBlock, parent
 	if err := a.appendToolResult(parent, msg, tr.Details); err != nil {
 		return msg, true, err
 	}
+	a.noteNestedInstructions(cb.Name, rawArgs, tr.IsError)
 	if goalErr != nil {
 		return msg, true, goalErr
 	}

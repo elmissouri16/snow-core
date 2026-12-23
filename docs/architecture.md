@@ -1127,8 +1127,10 @@ a 10-minute stream-silence watchdog, and a 100 KiB project-context cap.
 2. `AGENTS.md` walk from cwd upward (bounded by depth and total bytes);
    nearest-first, always loaded, and documented as a residual prompt-injection
    risk.
-3. Optional `CLAUDE.md` compatibility read (off by default in current app
-   wiring).
+3. `CLAUDE.md` stands in for a directory that has no `AGENTS.md`. Files in
+   subdirectories of cwd are not in the system prompt: after the first
+   successful `read`, `write`, or `edit` there, the root agent adds them as
+   internal context (16 KiB each, contained in cwd), again after compaction.
 4. Startup skill metadata plus root-only MCP instructions. Shell, mutation,
    process, and subagent guidance is appended per request only when matching
    tool schemas are actually exposed.

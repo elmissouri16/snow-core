@@ -170,7 +170,7 @@ func TestReadProjectFileBoundsSparseFile(t *testing.T) {
 	}
 }
 
-func TestCLAUDEOffByDefault(t *testing.T) {
+func TestCLAUDEStandsInForMissingAgents(t *testing.T) {
 	dir := t.TempDir()
 	if err := os.WriteFile(filepath.Join(dir, "CLAUDE.md"), []byte("claude stuff"), 0o644); err != nil {
 		t.Fatal(err)
@@ -178,13 +178,19 @@ func TestCLAUDEOffByDefault(t *testing.T) {
 
 	l := NewLoader(10000, false)
 	files := l.FindAgents(dir)
-	if len(files) != 0 {
-		t.Fatal("CLAUDE.md should be excluded by default")
+	if len(files) != 1 || filepath.Base(files[0].Path) != "CLAUDE.md" {
+		t.Fatalf("CLAUDE.md fallback = %+v", files)
+	}
+	if err := os.WriteFile(filepath.Join(dir, "AGENTS.md"), []byte("agents stuff"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if files = l.FindAgents(dir); len(files) != 1 || filepath.Base(files[0].Path) != "AGENTS.md" {
+		t.Fatalf("AGENTS.md should replace CLAUDE.md: %+v", files)
 	}
 
 	l2 := NewLoader(10000, true)
 	files = l2.FindAgents(dir)
-	if len(files) != 1 {
+	if len(files) != 2 {
 		t.Fatal("CLAUDE.md should be included when enabled")
 	}
 }

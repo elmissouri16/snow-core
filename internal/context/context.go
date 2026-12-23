@@ -53,8 +53,10 @@ func (l *Loader) FindAgents(cwd string) []ProjectFile {
 		if depth > 64 {
 			break
 		}
+		hasAgents := isRegularProjectFile(dir, "AGENTS.md")
 		for _, name := range []string{"AGENTS.md", "CLAUDE.md"} {
-			if name == "CLAUDE.md" && !l.IncludeCLAUDE {
+			// CLAUDE.md stands in where a directory has no AGENTS.md.
+			if name == "CLAUDE.md" && hasAgents && !l.IncludeCLAUDE {
 				continue
 			}
 			p := filepath.Join(dir, name)

@@ -18,6 +18,10 @@ type finishCheck struct {
 
 	continuations int
 	cutOff        bool
+
+	empty        bool // the last response had neither an answer nor a call
+	emptyRetries int
+	nudge        bool
 }
 
 func (a *Agent) observeFinishCheck(name string, out []protocol.ContentBlock, isError bool) {

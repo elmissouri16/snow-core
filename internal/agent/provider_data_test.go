@@ -87,6 +87,7 @@ func TestImageToolResultPersistsIntoProviderFollowup(t *testing.T) {
 		{{Type: protocol.EvStreamTextDelta, Text: "done"}, {Type: protocol.EvStreamDone, StopReason: protocol.StopStop}},
 	}}
 	a, _ := setup(t, prov, reg, permission.ModeAllow)
+	a.model.SupportsVision = true
 	if err := a.Prompt(context.Background(), "capture"); err != nil {
 		t.Fatal(err)
 	}

@@ -443,7 +443,7 @@ func (a *Agent) run(ctx context.Context) error {
 				return fmt.Errorf("agent: reload compacted context: %w", err)
 			}
 		}
-		msgs = a.pruneRequestToolResults(ctx, msgs)
+		msgs = withoutUnsupportedImages(a.Model(), a.pruneRequestToolResults(ctx, msgs))
 
 		internalContext, err := a.goalInternalContext()
 		if err != nil {
@@ -642,7 +642,7 @@ func (a *Agent) run(ctx context.Context) error {
 			if batch.Calls > 0 && batch.Dispatched == 0 {
 				syntheticOnlyBatches++
 				limit := maxConsecutiveSyntheticBatches
-				if batch.Refused > 0 {
+				if batch.Refused > 0 || batch.Truncated > 0 {
 					limit = maxConsecutiveRefusedBatches
 				}
 				if syntheticOnlyBatches > limit && (a.opts.MaxTurns == 0 || turn < a.opts.MaxTurns) {
@@ -678,6 +678,14 @@ func (a *Agent) run(ctx context.Context) error {
 			// Keep queue admission open and leave follow-ups queued: the turn is
 			// not finished until the reminder has been answered.
 			naturalStop = false
+		}
+		if stop == protocol.StopStop {
+			retry, exhausted := a.requestEmptyRetry()
+			if retry && canContinue {
+				naturalStop = false
+			} else if exhausted {
+				a.publish(protocol.AgentEvent{Type: protocol.EvError, Message: emptyAnswerMessage})
+			}
 		}
 		if stop == protocol.StopLength {
 			if canContinue && a.requestLengthContinue() {

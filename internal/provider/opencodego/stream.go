@@ -442,6 +442,10 @@ func (s *stream) processChunk(chunk openAIChunk, accums map[int]*toolCallAccum, 
 			if *finish == "" {
 				*finish = protocol.StopLength
 			}
+		case "insufficient_system_resource":
+			return &providerpkg.AdvisedError{Err: fmt.Errorf("%s: the server ran out of resources mid-answer", s.provider), Advice: providerpkg.RetryAdvice{Kind: providerpkg.RetryTransient}}
+		case "content_filter":
+			return fmt.Errorf("%s: the answer was stopped by the provider's content filter", s.provider)
 		case "tool_calls":
 			if *finish == "" {
 				*finish = protocol.StopToolUse

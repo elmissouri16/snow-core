@@ -374,6 +374,7 @@ func (a *Agent) compactActiveContextMessages(ctx context.Context, trigger compac
 	}
 	a.mu.Lock()
 	a.latestContextReport = nil
+	a.forgetNestedInstructionsLocked()
 	a.mu.Unlock()
 	var completionNotes []string
 	if usedFallback {
@@ -485,7 +486,7 @@ Preserve exact identifiers, paths, artifact IDs, commands, test outcomes, failur
 	}
 	req := protocol.ChatRequest{
 		Model:                   model,
-		Messages:                summaryRequestMessages(msgs),
+		Messages:                withoutUnsupportedImages(model, summaryRequestMessages(msgs)),
 		System:                  contract,
 		MaxTokens:               maxTokens,
 		Thinking:                protocol.ThinkingOff,
