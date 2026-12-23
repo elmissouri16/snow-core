@@ -72,7 +72,7 @@ func (g *Grep) Run(ctx context.Context, args json.RawMessage, host tools.ToolHos
 	}
 	var filter *globMatcher
 	if a.Glob != "" {
-		compiled, err := compileGlob(a.Glob)
+		compiled, err := compileSearchGlob(a.Glob)
 		if err != nil {
 			return tools.ErrorResult(fmt.Errorf("grep: invalid glob: %w", err)), nil
 		}
@@ -111,6 +111,7 @@ func (g *Grep) Run(ctx context.Context, args json.RawMessage, host tools.ToolHos
 					return matchErr
 				}
 			}
+			file.display = searchResultPath(root, file.path, file.display, host)
 			return visit(file)
 		})
 	}
@@ -136,7 +137,7 @@ func (g *Grep) Run(ctx context.Context, args json.RawMessage, host tools.ToolHos
 		if matches > 0 && truncated {
 			return tools.TextResult("[output truncated before a matching line could be rendered]"), nil
 		}
-		return tools.TextResult(fmt.Sprintf("no matches for %q", a.Pattern)), nil
+		return tools.TextResult(fmt.Sprintf("no matches for %q", a.Pattern) + skippedDirsNote(searchPolicyRoot(root, host), g.Policy, a.IncludeIgnored)), nil
 	}
 	if truncated {
 		if matches >= maxMatches {

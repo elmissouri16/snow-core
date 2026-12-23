@@ -5108,3 +5108,45 @@ these packages. No release containing the initial scan implementation was made.
 - **Impact:** Nondeterministic verification failure; the rejected restore does not mutate the active version. A single full-suite rerun can pass and does not establish stability.
 - **Remediation:** The version-restore fixture explicitly calls `Agent.WaitGoal(t.Context())` after changing to Default mode, joining the legacy automatic worker before preparation. Strict restore admission and explicit goal-run ownership remain unchanged. Avoiding empty legacy workers would be a separate behavior change.
 - **Verification:** After the fixture-only synchronization fix, `go test ./internal/app -run '^TestBranchRestoreTargetModeIsBoundAndAppliedWithoutExecution$' -count=50` passed (1.592s), and `go test -race ./internal/app -run '^TestBranchRestoreTargetModeIsBoundAndAppliedWithoutExecution$' -count=10` passed (3.838s). Both commands exercise Memory and SQLite cases.
+
+## BUG-291: A long task could not be compacted once an earlier turn existed
+
+- **Status:** Resolved (verified)
+- **Evidence:** Compaction cut inside a turn only when it was the only turn. With a small earlier turn and large tool results, the request failed with `prompt is too long`, as did later prompts. Overflow recovery also ran once per turn.
+- **Remediation:** The planner cuts between the newest turn's cycles when whole turns leave too much; recovery is allowed again after a successful request.
+- **Verification:** `TestLongTaskAfterEarlierTurnCompactsInsideTurnAndKeepsRequest`; full Go tests.
+
+## BUG-292: Compaction lost user instructions and accepted unfinished summaries
+
+- **Status:** Resolved (verified)
+- **Evidence:** The checkpoint kept at most 500 characters per user message; the summary request ended on history without asking for a summary; a `length` stop was saved as complete.
+- **Remediation:** User messages are appended verbatim, the request ends with an instruction, and a cut-off summary is retried once and otherwise marked.
+- **Verification:** `TestLongTaskAfterEarlierTurnCompactsInsideTurnAndKeepsRequest`; full Go tests.
+
+## BUG-293: Search silently missed files and printed unreadable paths
+
+- **Status:** Resolved (verified)
+- **Evidence:** `{a,b}` globs matched nothing; `build`, `dist`, `vendor`, `coverage` were skipped at any depth without saying so; results under `path` were relative to it.
+- **Remediation:** Braces are expanded with a bound, default directories are skipped only at the top level and named on empty results, and paths are relative to the working directory.
+- **Verification:** `TestSearchBracesNestedBuildAndReadablePaths`; full Go tests.
+
+## BUG-294: Recoverable provider failures ended the turn
+
+- **Status:** Resolved (verified)
+- **Evidence:** OpenCode Go errors before a response were not retried; `server_error` and in-stream rate limits were terminal; many overflow wordings were unrecognized; tool calls finished with `stop` or only `[DONE]` were treated as incomplete.
+- **Remediation:** Classify these as transient, rate limited, or overflow, and complete valid tool calls on `stop`.
+- **Verification:** `TestContextOverflowMessage`, `TestToolCallsFinishedWithStopStillRun`; full Go tests.
+
+## BUG-295: Resumed sessions rewrote earlier tool-call arguments
+
+- **Status:** Resolved (verified)
+- **Evidence:** Stored messages HTML-escaped `<`, `>`, `&` and compacted spaces, so resumed history differed from what was sent, breaking the prompt cache.
+- **Remediation:** Arguments are compacted when assembled and messages are stored without HTML escaping.
+- **Verification:** `TestEncodeMessageKeepsRawCharacters`; full Go tests.
+
+## BUG-296: Spilled results named tools the model did not have
+
+- **Status:** Resolved (verified)
+- **Evidence:** The marker says to use `artifact_read` or `artifact_grep`, which were deferred and not loaded.
+- **Remediation:** Both are always loaded.
+- **Verification:** App deferred-catalog tests; full Go tests.

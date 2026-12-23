@@ -65,13 +65,7 @@ func (e *ResponseError) ContextWindowExceeded() bool {
 	case "context_length_exceeded", "context_window_exceeded", "prompt_too_long", "input_too_long":
 		return true
 	}
-	message := strings.ToLower(e.Message)
-	for _, phrase := range []string{"maximum context length", "context length exceeded", "context window exceeded", "prompt is too long", "prompt too long", "input is too long", "input too long", "too many tokens in prompt"} {
-		if strings.Contains(message, phrase) {
-			return true
-		}
-	}
-	return false
+	return providerpkg.ContextOverflowMessage(e.Message)
 }
 
 // Transient reports whether retrying a side-effect-free provider request is
@@ -88,7 +82,8 @@ func (e *ResponseError) Transient() bool {
 	if code != "" {
 		return code == "network_error" || code == "stream_truncated" || code == "stream_idle" ||
 			strings.Contains(code, "overload") || strings.Contains(code, "service_unavailable") ||
-			strings.Contains(code, "upstream") || strings.Contains(code, "timeout")
+			strings.Contains(code, "upstream") || strings.Contains(code, "timeout") ||
+			code == "server_error" || code == "internal_error" || code == "internal_server_error" || code == "api_error"
 	}
 	message := strings.ToLower(e.Message)
 	return strings.Contains(message, "overload") || strings.Contains(message, "service unavailable") ||
@@ -98,13 +93,23 @@ func (e *ResponseError) Transient() bool {
 // RetryAdvice separates temporary throttling from transport/overload failures.
 // Terminal quota failures are converted to provider.LimitError by adapters.
 func (e *ResponseError) RetryAdvice() providerpkg.RetryAdvice {
-	if e != nil && e.Status == http.StatusTooManyRequests {
+	if e != nil && (e.Status == http.StatusTooManyRequests || rateLimitCode(e.Code)) {
 		return providerpkg.RetryAdvice{Kind: providerpkg.RetryRateLimit, RetryAfter: e.RetryAfter}
 	}
 	if e != nil && e.Transient() {
 		return providerpkg.RetryAdvice{Kind: providerpkg.RetryTransient, RetryAfter: e.RetryAfter}
 	}
 	return providerpkg.RetryAdvice{}
+}
+
+// rateLimitCode reports a short-term throttle reported inside a stream. Quota
+// exhaustion uses other codes and stays terminal.
+func rateLimitCode(code string) bool {
+	switch strings.ToLower(strings.TrimSpace(code)) {
+	case "rate_limit_exceeded", "rate_limit_error":
+		return true
+	}
+	return false
 }
 
 func (e *ResponseError) Error() string {

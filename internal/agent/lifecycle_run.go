@@ -622,6 +622,7 @@ func (a *Agent) run(ctx context.Context) error {
 		providerAttempts = 0
 		retryStarted = time.Time{}
 		retryRecovery = false
+		overflowRecovered = false // a later overflow may be recovered again
 		naturalStop := false
 		var progressErr error
 		switch stop {

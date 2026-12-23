@@ -70,7 +70,7 @@ func (s *SQLiteStore) AppendBatch(batch []Entry) error {
 	for _, entry := range batch {
 		var raw []byte
 		if entry.Message != nil {
-			raw, err = json.Marshal(entry.Message)
+			raw, err = encodeMessage(entry.Message)
 			if err != nil {
 				return err
 			}

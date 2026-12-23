@@ -237,7 +237,11 @@ func (p *Provider) Chat(ctx context.Context, creds auth.Credential, req protocol
 
 	resp, err := p.client.Do(httpReq)
 	if err != nil {
-		return errorStream(ctx, fmt.Errorf("%s: request failed: %w", p.providerID, err)), nil
+		cause := fmt.Errorf("%s: request failed: %w", p.providerID, err)
+		if ctx.Err() != nil {
+			return errorStream(ctx, cause), nil
+		}
+		return errorStream(ctx, &providerpkg.AdvisedError{Err: cause, Advice: providerpkg.RetryAdvice{Kind: providerpkg.RetryTransient}}), nil
 	}
 
 	if resp.StatusCode != http.StatusOK {

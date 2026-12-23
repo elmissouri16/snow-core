@@ -55,6 +55,9 @@ type PlannerOptions struct {
 	// operation as an automatic goal. It has no effect unless
 	// AllowGoalToolCycles is also enabled.
 	AllowMailboxGoalToolCycles bool
+	// MaxTailTokens, when positive, lets the planner cut between tool cycles of
+	// the newest turn if keeping whole turns would retain more than this.
+	MaxTailTokens int
 }
 
 const WorkingStateTitle = "# Working State Checkpoint"

@@ -726,8 +726,9 @@ tool-call round trips through the real agent loop.
 
 `grep`, `glob`, `ask_user`, `update_plan`, `search_tools`, and session-history
 tools are registered in the default builtin registry. `webfetch`, session
-retrieval, artifact retrieval, plugin-development references, and the
-managed-process lifecycle are deferred,
+retrieval, plugin-development references, and the
+managed-process lifecycle are deferred. Artifact retrieval is always loaded,
+because spilled results name those tools,
 so the normal app loads the small direct `search_tools` recovery schema while
 keeping their full schemas out of unrelated provider requests. `ask_user` has
 no discovery metadata: its full
@@ -1254,7 +1255,12 @@ private reasoning, and provider continuity. Verified artifact references are
 carried forward with a fixed cap of 24 across repeated compaction and physical
 forks; stale or forged markers are ignored. Transcript persistence failures emit
 a lifecycle warning, while full append-only session history remains the
-authority for replay. The deterministic local fallback partitions command and
+authority for replay. Outside the tool-history trigger, the planner also cuts
+between cycles of the newest turn when retaining whole turns would keep more
+than half the window (much less after a provider overflow). The summary request
+ends with an explicit instruction, drops its oldest half if it does not fit, and
+the agent appends the compacted user messages verbatim to the checkpoint. The
+deterministic local fallback partitions command and
 non-command evidence so each full payload appears once, uses references for
 failure sections, and renders one retrieval helper for the complete verified
 artifact list.

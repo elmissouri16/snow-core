@@ -99,7 +99,11 @@ func (m *searchIgnoreMatcher) ignore(path string, isDir bool) bool {
 		return false
 	}
 	if isDir {
-		if slices.Contains(m.policy.GeneratedDirs, parts[len(parts)-1]) {
+		// The built-in names are skipped only at the top level: deeper
+		// directories called build or coverage are often source. Configured
+		// additions apply at any depth.
+		name := parts[len(parts)-1]
+		if slices.Contains(m.policy.GeneratedDirs, name) && (len(parts) == 1 || !config.IsDefaultGeneratedDir(name)) {
 			return true
 		}
 	}

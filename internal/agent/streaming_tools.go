@@ -1,6 +1,7 @@
 package agent
 
 import (
+	"bytes"
 	"context"
 	"encoding/json"
 	jsonv2 "encoding/json/v2"
@@ -281,6 +282,16 @@ streamLoop:
 		case protocol.StopStop:
 			persistedStop = protocol.StopToolUse
 			returnedStop = protocol.StopToolUse
+		}
+	}
+
+	// Keep live history byte-identical to the stored form, which compacts raw
+	// JSON; otherwise a resumed session misses the provider's prompt cache.
+	for id, cb := range toolCalls {
+		var compacted bytes.Buffer
+		if len(cb.Arguments) > 0 && json.Compact(&compacted, cb.Arguments) == nil {
+			cb.Arguments = compacted.Bytes()
+			toolCalls[id] = cb
 		}
 	}
 

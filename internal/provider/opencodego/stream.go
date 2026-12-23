@@ -101,6 +101,31 @@ func (a *toolCallAccum) finalArgs() json.RawMessage {
 	return json.RawMessage(raw)
 }
 
+// completeToolCalls reports whether there is at least one accumulated call and
+// every call has a name and parseable arguments.
+func completeToolCalls(accums map[int]*toolCallAccum, order []int) bool {
+	for _, idx := range order {
+		acc := accums[idx]
+		if acc == nil || acc.name == "" {
+			return false
+		}
+		if raw := strings.TrimSpace(acc.argsBuf.String()); raw != "" && !json.Valid([]byte(raw)) {
+			return false
+		}
+	}
+	return len(order) > 0
+}
+
+func (s *stream) sendToolCallsDone(accums map[int]*toolCallAccum, order []int) {
+	for _, idx := range order {
+		acc := accums[idx]
+		if acc == nil {
+			continue
+		}
+		s.send(protocol.StreamEvent{Type: protocol.EvStreamToolCallDone, ToolCallID: acc.id, ToolName: acc.name, Arguments: acc.finalArgs()})
+	}
+}
+
 // stream is the channel-backed EventStream returned by Chat.
 type stream struct {
 	ch                 chan protocol.StreamEvent
@@ -199,6 +224,11 @@ func (s *stream) readSSE(resp *http.Response) {
 		doneSent = true
 		if finish == "" {
 			finish = protocol.StopStop
+		}
+		// Some gateways report "stop", or only [DONE], for a tool request.
+		if finish == protocol.StopStop && completeToolCalls(accums, order) {
+			s.sendToolCallsDone(accums, order)
+			finish = protocol.StopToolUse
 		}
 		s.send(protocol.StreamEvent{Type: protocol.EvStreamDone, StopReason: finish})
 	}
@@ -416,18 +446,7 @@ func (s *stream) processChunk(chunk openAIChunk, accums map[int]*toolCallAccum, 
 				*finish = protocol.StopToolUse
 			}
 			if *finish == protocol.StopToolUse {
-				for _, idx := range *order {
-					acc := accums[idx]
-					if acc == nil {
-						continue
-					}
-					s.send(protocol.StreamEvent{
-						Type:       protocol.EvStreamToolCallDone,
-						ToolCallID: acc.id,
-						ToolName:   acc.name,
-						Arguments:  acc.finalArgs(),
-					})
-				}
+				s.sendToolCallsDone(accums, *order)
 			}
 		}
 	}

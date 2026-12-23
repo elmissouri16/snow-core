@@ -114,7 +114,7 @@ func (c RetryProfileConfig) validate(name string) error {
 
 func DefaultCompaction() CompactionConfig {
 	return CompactionConfig{
-		MinRetainedTurns: 2, SummaryMaxTokens: 2000, Fallback: "local",
+		MinRetainedTurns: 2, SummaryMaxTokens: 8000, Fallback: "local",
 		AutoThresholdPercent: 80, ToolHistoryBudgetPercent: 50, ToolResultInlineBytes: 16 << 10,
 		ArtifactMaxBytes: 4 << 20, HistoricalToolResultThreshold: 8 << 10,
 	}

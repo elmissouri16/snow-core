@@ -32,7 +32,18 @@ func PlannerWithOptions(msgs []protocol.Message, opts PlannerOptions) Plan {
 
 	turnStarts := completeTurnStarts(msgs)
 	if plan := planAtStarts(msgs, turnStarts, opts); len(plan.CompactionCandidates) > 0 {
+		if opts.MaxTailTokens <= 0 || estimateTokens(msgs[plan.KeepFrom:]) <= opts.MaxTailTokens {
+			return plan
+		}
+		// Dropping older turns leaves too much behind; cut inside the last one.
+		if split := planLastTurnCycles(msgs, turnStarts, opts); split.KeepFrom > plan.KeepFrom {
+			return split
+		}
 		return plan
+	} else if opts.MaxTailTokens > 0 {
+		if split := planLastTurnCycles(msgs, turnStarts, opts); len(split.CompactionCandidates) > 0 {
+			return split
+		}
 	}
 	if opts.AllowActiveToolCycles {
 		starts := activeToolCycleStarts(msgs, turnStarts)
@@ -83,6 +94,24 @@ func planAtStarts(msgs []protocol.Message, starts []int, opts PlannerOptions) Pl
 	}
 	return plan
 }
+
+// planLastTurnCycles cuts between complete tool cycles of the newest turn, so a
+// long task stays compactable after earlier turns exist. The newest cycles are
+// always retained; the checkpoint carries the user's messages verbatim.
+func planLastTurnCycles(msgs []protocol.Message, turnStarts []int, opts PlannerOptions) Plan {
+	if len(turnStarts) == 0 {
+		return emptyPlan(msgs)
+	}
+	last := turnStarts[len(turnStarts)-1]
+	// Mailbox-headed turns stay exact unless the goal rules admit them.
+	if msgs[last].Role == protocol.RoleAgent && !opts.AllowMailboxGoalToolCycles {
+		return emptyPlan(msgs)
+	}
+	opts.MinRetainedTurns = minRetainedCycles
+	return planAtStarts(msgs, appendToolCycleStarts(msgs, turnStarts, last), opts)
+}
+
+const minRetainedCycles = 2
 
 func emptyPlan(msgs []protocol.Message) Plan {
 	return Plan{EstimatedTokens: estimateTokens(msgs), TotalMessages: len(msgs)}
@@ -453,7 +482,7 @@ func NormalizeWorkingStateCheckpoint(ctx context.Context, summary string, msgs [
 		return "", false, err
 	}
 	if containsProviderToolMarkup(summary) {
-		return local, true, nil
+		return withUserMessages(local, msgs), true, nil
 	}
 	checkpoint := canonicalizeWorkingStateCheckpoint(FormatWorkingStateCheckpoint(summary))
 	local = canonicalizeWorkingStateCheckpoint(FormatWorkingStateCheckpoint(local))
@@ -489,7 +518,7 @@ func NormalizeWorkingStateCheckpoint(ctx context.Context, summary string, msgs [
 			checkpoint = replaceCheckpointSection(checkpoint, "Commands and verification", current+"\n"+warning)
 		}
 	}
-	return deduplicateCheckpointBullets(checkpoint), false, nil
+	return withUserMessages(deduplicateCheckpointBullets(checkpoint), msgs), false, nil
 }
 
 func deduplicateCheckpointBullets(checkpoint string) string {

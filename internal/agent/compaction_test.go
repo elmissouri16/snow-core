@@ -52,7 +52,7 @@ func TestManualCompactUsesSummaryAndPreservesHistory(t *testing.T) {
 	if !strings.Contains(result.Summary, compact.WorkingStateTitle) || !strings.Contains(result.Summary, "model summary") || result.UsedFallback || result.SummarizedMessages == 0 {
 		t.Fatalf("compact result = %+v", result)
 	}
-	if len(prov.requests) != 1 || len(prov.requests[0].Tools) != 0 || len(prov.requests[0].Messages) != result.SummarizedMessages {
+	if len(prov.requests) != 1 || len(prov.requests[0].Tools) != 0 || len(prov.requests[0].Messages) != result.SummarizedMessages+1 {
 		t.Fatalf("summary request = %+v", prov.requests)
 	}
 	full, err := st.Messages()
@@ -140,7 +140,7 @@ func TestManualCompactUsesCompletedGoalCyclesAfterPriorTurn(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if result.SummarizedMessages != 4 || len(prov.requests) != 1 || len(prov.requests[0].Messages) != 4 {
+	if result.SummarizedMessages != 4 || len(prov.requests) != 1 || len(prov.requests[0].Messages) != 5 {
 		t.Fatalf("manual goal-cycle compaction result=%+v requests=%+v", result, prov.requests)
 	}
 	projected, err := store.ContextMessages()

@@ -317,7 +317,7 @@ A representative configuration:
   "compaction": {
     "retain_tokens": 0,
     "min_retained_turns": 2,
-    "summary_max_tokens": 2000,
+    "summary_max_tokens": 8000,
     "fallback": "local",
     "guidance": "",
     "auto_threshold_percent": 80,
@@ -595,7 +595,7 @@ attempts, elapsed windows up to 24 hours, delays up to 1 hour, and jitter from
 |---|---|---|
 | `retain_tokens` | `0..1000000`, default `0` | Token target retained after compaction; zero selects a model-aware target |
 | `min_retained_turns` | `1..100`, default `2` | Minimum complete recent turns to preserve when a turn-prefix plan exists; also the recent-cycle floor for the oversized automatic-goal fallback |
-| `summary_max_tokens` | `128..32768`, default `2000` | Maximum provider summary output |
+| `summary_max_tokens` | `128..32768`, default `8000` | Maximum provider summary output |
 | `fallback` | `local` | `local` uses deterministic fallback; `error` fails when provider summary generation or quality validation fails |
 | `guidance` | maximum 16 KiB | Additive operator instructions appended to the fixed summary contract |
 | `auto_threshold_percent` | `0` or `50..99`, default `80` | Prune and auto-compact all turn types at this context pressure; zero also disables overflow repair |
@@ -603,6 +603,13 @@ attempts, elapsed windows up to 24 hours, delays up to 1 hour, and jitter from
 | `tool_result_inline_bytes` | `1024..1048576`, default `16384` | Plain-text result size retained inline before spilling the full retained result |
 | `artifact_max_bytes` | inline threshold..64 MiB, default `4194304` | Maximum private spill artifact size |
 | `historical_tool_result_threshold_bytes` | `1024..1048576`, default `8192` | Plain-text result size that is shortened in compaction summarizer input |
+
+When whole turns cannot free enough room, such as during one long task,
+pressure, manual, and overflow compaction also cut between the newest turn's
+complete tool cycles, keeping at least two. Snow copies your messages from the
+compacted part into the checkpoint word for word (long messages lose their
+middle, and only the first and newest are kept past about 12,000 characters).
+A summary cut off at `summary_max_tokens` is retried once with more room.
 
 Requests send each tool result up to `tool_result_inline_bytes` and do not
 shorten it as it ages, which keeps the provider's prompt cache valid. Only
@@ -802,7 +809,10 @@ exclude:
 ```
 
 Boolean project values override global values. `generated_dirs` and `exclude`
-are additive and deduplicated. Per-call `hidden`, `include_ignored`, and
+are additive and deduplicated. The four default `generated_dirs` are skipped
+only at the top level of the project, because deeper directories with those
+names often hold source; directories you add are skipped at any depth.
+Per-call `hidden`, `include_ignored`, and
 `exclude` options can alter soft policy, but `.git` and symlink entries remain
 hard exclusions.
 

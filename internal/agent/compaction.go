@@ -297,7 +297,7 @@ func (a *Agent) compactActiveContext(ctx context.Context, trigger compactionTrig
 func (a *Agent) compactActiveContextMessages(ctx context.Context, trigger compactionTrigger, msgs []protocol.Message) (protocol.CompactionResult, error) {
 	automatic := trigger != compactionManual
 	model := a.Model()
-	plan := compact.PlannerWithOptions(msgs, a.compactionPlannerOptions(model, msgs))
+	plan := a.planCompaction(model, trigger, msgs)
 	result := protocol.CompactionResult{SummarizedMessages: len(plan.CompactionCandidates), RetainedMessages: len(msgs) - len(plan.CompactionCandidates), Automatic: automatic}
 	message := fmt.Sprintf("compacting %d messages", result.SummarizedMessages)
 	if trigger == compactionPressure {
@@ -394,6 +394,54 @@ func (a *Agent) compactActiveContextMessages(ctx context.Context, trigger compac
 	return result, nil
 }
 
+// planCompaction plans over what requests actually send, and may split the
+// newest turn when whole turns cannot free enough room.
+func (a *Agent) planCompaction(model protocol.Model, trigger compactionTrigger, msgs []protocol.Message) compact.Plan {
+	projected := slices.Clone(msgs)
+	a.capToolResults(projected, nil)
+	opts := a.compactionPlannerOptions(model, projected)
+	switch trigger {
+	case compactionToolHistory:
+		// Only older history counts toward this budget.
+	case compactionOverflow:
+		// The provider's real limit is unknown, so retain much less.
+		total := estimateRequestTokens(projected, "", nil)
+		opts.RetainTokens = max(1, min(opts.RetainTokens, total/4))
+		opts.MaxTailTokens = opts.RetainTokens
+	default:
+		opts.MaxTailTokens = model.ContextWindow / 2
+		if opts.MaxTailTokens <= 0 {
+			opts.MaxTailTokens = 2 * opts.RetainTokens
+		}
+	}
+	plan := compact.PlannerWithOptions(projected, opts)
+	if len(plan.CompactionCandidates) > 0 {
+		plan.CompactionCandidates = msgs[:plan.KeepFrom]
+	}
+	return plan
+}
+
+const compactionSummaryRequest = "Stop working on the task. Write the working-state checkpoint for the conversation above now, using exactly the required headings. Reply with the checkpoint only and do not call tools."
+
+// errSummaryTruncated reports a summary that stopped at its output limit.
+var errSummaryTruncated = errors.New("provider summary was cut off at its length limit")
+
+// dropOldestForSummary shortens a summary request that does not fit, keeping an
+// earlier checkpoint and never starting on an orphaned tool result.
+func dropOldestForSummary(messages []protocol.Message) []protocol.Message {
+	cut := len(messages) / 2
+	for cut < len(messages) && messages[cut].Role == protocol.RoleTool {
+		cut++
+	}
+	if cut <= 1 || cut >= len(messages)-1 {
+		return messages
+	}
+	if messages[0].Role == protocol.RoleCustom {
+		return slices.Concat(messages[:1], messages[cut:])
+	}
+	return messages[cut:]
+}
+
 func compactionSummaryMessages(messages []protocol.Message) []protocol.Message {
 	if !slices.ContainsFunc(messages, func(message protocol.Message) bool { return message.Role == protocol.RoleInternal }) {
 		return messages
@@ -426,7 +474,7 @@ Preserve exact identifiers, paths, artifact IDs, commands, test outcomes, failur
 	}
 	maxTokens := a.opts.Compaction.SummaryMaxTokens
 	if maxTokens <= 0 {
-		maxTokens = 2000
+		maxTokens = 8000
 	}
 	model := a.Model()
 	if model.ContextWindow > 0 && maxTokens > model.ContextWindow/4 {
@@ -437,7 +485,7 @@ Preserve exact identifiers, paths, artifact IDs, commands, test outcomes, failur
 	}
 	req := protocol.ChatRequest{
 		Model:                   model,
-		Messages:                providerMessages(compactionSummaryMessages(msgs)),
+		Messages:                summaryRequestMessages(msgs),
 		System:                  contract,
 		MaxTokens:               maxTokens,
 		Thinking:                protocol.ThinkingOff,
@@ -448,6 +496,7 @@ Preserve exact identifiers, paths, artifact IDs, commands, test outcomes, failur
 	attempt := 0
 	var retryStarted time.Time
 	recovery := false
+	grown, shortened := false, 0
 	for {
 		attempt++
 		stream, err := p.Chat(ctx, req)
@@ -465,6 +514,25 @@ Preserve exact identifiers, paths, artifact IDs, commands, test outcomes, failur
 		}
 		if err == nil {
 			return summary, nil
+		}
+		if errors.Is(err, errSummaryTruncated) {
+			larger := req.MaxTokens * 2
+			if model.ContextWindow > 0 {
+				larger = min(larger, model.ContextWindow/3)
+			}
+			if !grown && larger > req.MaxTokens {
+				grown, req.MaxTokens = true, larger
+				continue
+			}
+			return summary + "\n\n(This checkpoint was cut off at its length limit; later details may be missing.)", nil
+		}
+		if provider.IsContextWindowExceeded(err) && shortened < 2 && ctx.Err() == nil {
+			if fewer := dropOldestForSummary(msgs); len(fewer) < len(msgs) {
+				shortened++
+				msgs = fewer
+				req.Messages = summaryRequestMessages(msgs)
+				continue
+			}
 		}
 		a.mu.RLock()
 		budgetReached := a.budgetWrap
@@ -488,6 +556,14 @@ Preserve exact identifiers, paths, artifact IDs, commands, test outcomes, failur
 			return "", waitErr
 		}
 	}
+}
+
+// summaryRequestMessages ends the history with an explicit request, so a model
+// does not simply continue the task.
+func summaryRequestMessages(msgs []protocol.Message) []protocol.Message {
+	return append(slices.Clip(providerMessages(compactionSummaryMessages(msgs))), protocol.Message{
+		Role: protocol.RoleUser, Content: []protocol.ContentBlock{{Type: protocol.BlockText, Text: compactionSummaryRequest}},
+	})
 }
 
 func readCompactionSummary(ctx context.Context, stream protocol.EventStream) (string, bool, error) {
@@ -526,6 +602,9 @@ func readCompactionSummary(ctx context.Context, stream protocol.EventStream) (st
 			summary := strings.TrimSpace(out.String())
 			if summary == "" {
 				return "", activity, errors.New("provider summary returned no text")
+			}
+			if ev.StopReason == protocol.StopLength {
+				return summary, activity, errSummaryTruncated
 			}
 			return summary, activity, nil
 		case protocol.EvStreamError:

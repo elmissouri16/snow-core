@@ -59,7 +59,7 @@ func (g *Glob) Run(ctx context.Context, args json.RawMessage, host tools.ToolHos
 	if len(a.Pattern) > maxSearchGlobBytes {
 		return tools.ErrorResult(fmt.Errorf("glob: pattern exceeds %d byte limit", maxSearchGlobBytes)), nil
 	}
-	matcher, err := compileGlob(a.Pattern)
+	matcher, err := compileSearchGlob(a.Pattern)
 	if err != nil {
 		return tools.ErrorResult(fmt.Errorf("glob: invalid pattern: %w", err)), nil
 	}
@@ -99,6 +99,7 @@ func (g *Glob) Run(ctx context.Context, args json.RawMessage, host tools.ToolHos
 		if !matched {
 			return nil
 		}
+		rel = searchResultPath(root, file.path, rel, host)
 		candidate := rel + "\n"
 		if outputBytes+len(candidate) > maxOutput {
 			truncated = true
@@ -116,7 +117,7 @@ func (g *Glob) Run(ctx context.Context, args json.RawMessage, host tools.ToolHos
 		return tools.ErrorResult(fmt.Errorf("glob: %w", walkErr)), nil
 	}
 	if len(paths) == 0 {
-		return tools.TextResult(fmt.Sprintf("no files match %q", a.Pattern)), nil
+		return tools.TextResult(fmt.Sprintf("no files match %q", a.Pattern) + skippedDirsNote(searchPolicyRoot(root, host), g.Policy, a.IncludeIgnored)), nil
 	}
 	slices.Sort(paths)
 	var out strings.Builder
@@ -287,6 +288,11 @@ func matchGlobPath(rel, pattern string) (bool, error) {
 }
 
 func (m globMatcher) Match(rel string) (bool, error) {
+	for _, alternate := range m.alternates {
+		if ok, err := alternate.Match(rel); ok || err != nil {
+			return ok, err
+		}
+	}
 	rel = normalizeGlob(rel)
 	if m.basename {
 		return pathpkg.Match(m.patternParts[0], pathpkg.Base(rel))

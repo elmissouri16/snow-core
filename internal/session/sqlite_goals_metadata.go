@@ -2,7 +2,6 @@ package session
 
 import (
 	"database/sql"
-	"encoding/json"
 	"errors"
 	"fmt"
 	"math"
@@ -71,7 +70,7 @@ func (s *SQLiteStore) AppendWithInitialTitle(entry Entry, title string) error {
 	var raw []byte
 	var err error
 	if entry.Message != nil {
-		raw, err = json.Marshal(entry.Message)
+		raw, err = encodeMessage(entry.Message)
 		if err != nil {
 			return fmt.Errorf("session: marshal message: %w", err)
 		}
@@ -702,7 +701,7 @@ func (s *SQLiteStore) Append(entry Entry) error {
 	var raw []byte
 	var err error
 	if entry.Message != nil {
-		raw, err = json.Marshal(entry.Message)
+		raw, err = encodeMessage(entry.Message)
 		if err != nil {
 			return fmt.Errorf("session: marshal message: %w", err)
 		}

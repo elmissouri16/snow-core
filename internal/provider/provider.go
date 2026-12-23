@@ -9,6 +9,7 @@ import (
 	"fmt"
 	"net"
 	"net/http"
+	"regexp"
 	"slices"
 	"strconv"
 	"strings"
@@ -182,13 +183,30 @@ func IsContextWindowExceeded(err error) bool {
 	if marked, ok := errors.AsType[ContextWindowExceededError](err); ok && marked.ContextWindowExceeded() {
 		return true
 	}
-	message := strings.ToLower(err.Error())
-	for _, phrase := range []string{"maximum context length", "context length exceeded", "context window exceeded", "context_length_exceeded", "context_window_exceeded", "prompt is too long", "prompt too long", "prompt_too_long", "input is too long", "input too long", "input_too_long", "too many tokens in prompt"} {
-		if strings.Contains(message, phrase) {
-			return true
-		}
+	return ContextOverflowMessage(err.Error())
+}
+
+// contextOverflowPatterns are the wordings providers and local servers use when
+// a request is larger than the model accepts.
+var contextOverflowPatterns = regexp.MustCompile(strings.Join([]string{
+	`maximum context length`, `context[_ ](length|window)[_ ]exceeded`,
+	`prompt[_ ](is )?too[_ ]long`, `input[_ ](is )?too[_ ]long`,
+	`too many tokens in prompt`, `request_too_large`, `exceeds? (the )?context (window|limit|size)`,
+	`exceeds? the available context size`, `exceeds the (model's )?maximum context`,
+	`input token count.*exceeds the maximum`, `maximum prompt length is \d+`,
+	`reduce the length of the messages`, `greater than the context length`,
+	`context window exceeds limit`, `exceeded model token limit`,
+	`context length is only \d+`, `http 413`,
+}, "|"))
+
+// ContextOverflowMessage reports whether a diagnostic says the request was too
+// large for the model. Throttling messages that mention tokens are not overflow.
+func ContextOverflowMessage(message string) bool {
+	message = strings.ToLower(message)
+	if strings.Contains(message, "rate limit") || strings.Contains(message, "per minute") {
+		return false
 	}
-	return false
+	return contextOverflowPatterns.MatchString(message)
 }
 
 func (e *LimitError) Error() string {

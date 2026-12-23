@@ -60,4 +60,6 @@ type globArgs struct {
 type globMatcher struct {
 	patternParts []string
 	basename     bool
+	// alternates holds the other expansions of a brace pattern.
+	alternates []globMatcher
 }

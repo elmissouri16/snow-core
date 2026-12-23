@@ -7,6 +7,17 @@ also include the generated GitHub comparison for the tagged commit.
 
 ### Fixed
 
+- A long task can be compacted after earlier turns, instead of failing with
+  `prompt is too long`. Your messages survive compaction word for word, the
+  summary is asked for explicitly, a cut-off summary is retried, and overflow can
+  be recovered more than once in a turn.
+- `glob` and `grep` understand `{a,b}` patterns, search nested `build`, `dist`,
+  `vendor`, and `coverage` directories, and print paths that `read` accepts.
+- OpenCode Go connection failures, server errors inside a stream, and more
+  context-overflow wordings are recognized and retried or recovered. Tool calls
+  finished with `stop` now run.
+- Resuming a session no longer rewrites `<`, `>`, and `&` in earlier tool calls.
+- The tools that read spilled tool results are always available.
 - A turn no longer ends after two refused shell commands. The refusal names what
   could not be checked and suggests another approach, and the model gets more
   attempts.
