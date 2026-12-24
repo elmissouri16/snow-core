@@ -360,3 +360,49 @@ func TestSQLiteStoresNonMessageEntries(t *testing.T) {
 		t.Fatalf("branch entries = %+v", entries)
 	}
 }
+
+// A newer checkpoint may keep a tail that still holds an older marker. The
+// bounded SQLite load starts at the newer boundary, so the older marker's own
+// boundary is not in it, and that marker must not win.
+func TestSQLiteNewerCheckpointBeatsOlderMarkerInRetainedTail(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "tail-marker.db")
+	store, err := NewSQLiteStore(path, t.TempDir(), Options{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, entry := range []Entry{
+		msg("a", "", "old a"), msg("b", "", "old b"), msg("c", "", "between"),
+		{Type: EntryCompaction, ID: "first", Summary: "first checkpoint", CompactedThrough: "a"},
+		msg("d", "", "the newest request"),
+		{Type: EntryCompaction, ID: "second", Summary: "second checkpoint", CompactedThrough: "b"},
+	} {
+		if err := store.Append(entry); err != nil {
+			t.Fatal(err)
+		}
+	}
+	check := func() {
+		t.Helper()
+		projected, err := store.ContextMessages()
+		if err != nil {
+			t.Fatal(err)
+		}
+		var text []string
+		for _, message := range projected {
+			text = append(text, message.Content[0].Text)
+		}
+		got := strings.Join(text, "|")
+		if !strings.Contains(got, "second checkpoint") || strings.Contains(got, "first checkpoint") ||
+			!strings.HasSuffix(got, "between|the newest request") {
+			t.Fatalf("projected = %q", got)
+		}
+	}
+	check()
+	if err := store.Close(); err != nil {
+		t.Fatal(err)
+	}
+	if store, err = OpenSQLiteStore(path, t.TempDir(), Options{}); err != nil {
+		t.Fatal(err)
+	}
+	defer store.Close()
+	check()
+}

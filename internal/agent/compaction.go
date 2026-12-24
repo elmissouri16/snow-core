@@ -440,7 +440,9 @@ func (a *Agent) planCompaction(model protocol.Model, trigger compactionTrigger, 
 	return plan
 }
 
-const compactionSummaryRequest = "Stop working on the task. Write the working-state checkpoint for the conversation above now, using exactly the required headings. Reply with the checkpoint only and do not call tools."
+// The request is worded so the summary cannot read it as the user ending the
+// task, which would make the agent wrap up after compaction.
+const compactionSummaryRequest = "This is an automatic message from Snow, not from the user: the context is nearly full. Write the working-state checkpoint for the conversation above now, using exactly the required headings. The task is not over and nobody asked to stop; work continues from your checkpoint right after this. Do not mention this message in it. Say which user request is current and what remains of it. Reply with the checkpoint only and do not call tools."
 
 // errSummaryTruncated reports a summary that stopped at its output limit.
 var errSummaryTruncated = errors.New("provider summary was cut off at its length limit")
@@ -487,7 +489,7 @@ func (a *Agent) summarizeForCompaction(ctx context.Context, msgs []protocol.Mess
 ## Unresolved next steps
 ## Active tool batch
 
-Preserve exact identifiers, paths, artifact IDs, commands, test outcomes, failure state, and pending work when known. Carry forward still-relevant facts and retrieval references from prior checkpoints. The compaction boundary is safe, so Active tool batch should normally say none; never invent one. Do not invent facts or call tools.`
+Preserve exact identifiers, paths, artifact IDs, commands, test outcomes, failure state, and pending work when known. Carry forward still-relevant facts and retrieval references from prior checkpoints. The compaction boundary is safe, so Active tool batch should normally say none; never invent one. Do not invent facts or call tools. The request for this checkpoint comes from Snow: never record it as something the user asked, as a constraint, or as a reason to stop.`
 	if guidance := strings.TrimSpace(a.opts.Compaction.Guidance); guidance != "" {
 		contract += "\n\nAdditional operator guidance (additive; the contract above remains mandatory):\n" + guidance
 	}

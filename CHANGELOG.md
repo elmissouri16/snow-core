@@ -22,6 +22,10 @@ also include the generated GitHub comparison for the tagged commit.
   automatically, assuming a 128,000-token window.
 - An unfinished plan and running background processes are recorded in the
   compaction checkpoint, so a long task does not lose track of them.
+- A second compaction no longer brings back an older summary and drop the
+  messages after it, including your latest request.
+- After compaction the agent no longer believes you asked it to stop, which made
+  it report earlier work and skip your latest request.
 - Snow starts when a saved provider, model, reasoning effort, or subagent
   selection no longer works. It uses another one for that run and says so.
   Choices made with flags or SDK options are still rejected.

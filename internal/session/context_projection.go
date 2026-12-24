@@ -106,13 +106,31 @@ func latestContextCompaction(entries []Entry) (lastCompaction, boundaryPos int) 
 	for i := range entries {
 		positions[entries[i].ID] = i
 	}
+	isMarker := func(entry Entry) bool {
+		return entry.Type == EntryCompaction && strings.TrimSpace(entry.Summary) != ""
+	}
+	boundaryOf := func(i int) (int, bool) {
+		pos, ok := positions[entries[i].CompactedThrough]
+		return pos, ok && pos < i
+	}
+	lastResolved := -1
+	for i := range entries {
+		if _, ok := boundaryOf(i); ok && isMarker(entries[i]) {
+			lastResolved = i
+		}
+	}
 	for i, entry := range entries {
-		if entry.Type != EntryCompaction || strings.TrimSpace(entry.Summary) == "" {
+		if !isMarker(entry) {
 			continue
 		}
-		resolved := i - 1
-		if pos, ok := positions[entry.CompactedThrough]; ok && pos < i {
-			resolved = pos
+		resolved, ok := boundaryOf(i)
+		if !ok {
+			// A bounded load starts at the newest boundary, so an older marker
+			// kept in the tail may not find its own. It is superseded.
+			if i < lastResolved {
+				continue
+			}
+			resolved = i - 1
 		}
 		// Prefer the marker that hides the greatest valid prefix. A newer marker
 		// wins ties, while corrupt forward/unknown references are clamped at the

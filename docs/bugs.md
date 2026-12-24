@@ -5219,3 +5219,25 @@ these packages. No release containing the initial scan implementation was made.
   happened to mention them.
 - **Remediation:** Snow records both in the checkpoint itself.
 - **Verification:** `TestWorkStateKeepsUnfinishedPlanAcrossCompactions`.
+
+## BUG-306: After compaction the agent could drop the current request
+
+- **Status:** Resolved (verified)
+- **Evidence:** The summary request began "Stop working on the task". Summaries
+  recorded it as the user asking to stop, so the agent reported earlier work and
+  ended the turn without doing the newest request. Seen with
+  `benchmarks/long-task` `bughunt`.
+- **Remediation:** Say the request is automatic, the task continues, and it must
+  not be recorded.
+- **Verification:** `benchmarks/long-task` with a real provider; see the results there.
+
+## BUG-307: A stale checkpoint could replace a newer one and drop messages
+
+- **Status:** Resolved (verified)
+- **Evidence:** With the SQLite store, an older compaction marker inside the
+  retained tail could not resolve its boundary in the bounded context load, was
+  clamped to its own position, and won over the newest checkpoint. Messages
+  between them, including the current request, left provider context. History on
+  disk was intact.
+- **Remediation:** Ignore an unresolved marker when a later one resolves.
+- **Verification:** `TestSQLiteNewerCheckpointBeatsOlderMarkerInRetainedTail`.
