@@ -257,7 +257,7 @@ func (p *Provider) Chat(ctx context.Context, creds auth.Credential, req protocol
 		}
 		if advice, retryable := providerpkg.HTTPRetryAdvice(resp.StatusCode, resp.Header, time.Now(), 24*time.Hour); retryable {
 			if advice.Kind == providerpkg.RetryRateLimit {
-				return errorStream(ctx, &providerpkg.RateLimitError{Provider: p.providerID, Status: resp.StatusCode, Message: redactedSnippet, RetryAfter: advice.RetryAfter}), nil
+				return errorStream(ctx, providerpkg.ThrottleError(p.providerID, resp.StatusCode, redactedSnippet, redactedSnippet, advice.RetryAfter)), nil
 			}
 			return errorStream(ctx, &providerpkg.AdvisedError{Err: errors.New(msg), Advice: advice}), nil
 		}

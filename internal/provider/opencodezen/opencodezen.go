@@ -212,7 +212,7 @@ func (p *Provider) chatAttempt(ctx context.Context, key string, transport transp
 		cause := fmt.Errorf("opencode-zen: HTTP %d: %s", resp.StatusCode, truncate(message, 500))
 		if advice, retryable := providerpkg.HTTPRetryAdvice(resp.StatusCode, resp.Header, time.Now(), 24*time.Hour); retryable {
 			if advice.Kind == providerpkg.RetryRateLimit {
-				return nil, &providerpkg.RateLimitError{Provider: ProviderID, Status: resp.StatusCode, Message: message, RetryAfter: advice.RetryAfter}
+				return nil, providerpkg.ThrottleError(ProviderID, resp.StatusCode, message, message, advice.RetryAfter)
 			}
 			return nil, &providerpkg.AdvisedError{Err: cause, Advice: advice}
 		}

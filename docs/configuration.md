@@ -591,7 +591,9 @@ rounds reset the consecutive-failure episode.
 Only structured network/transport, HTTP 408/425/5xx, stream truncation/idle,
 overload, and temporary 429 failures are retried. Authentication, validation,
 hard quota/payment, context, persistence, accounting, tool, and cancellation
-failures are not. Context overflow retains its separate one-compaction recovery.
+failures are not. Context overflow retains its separate one-compaction recovery. An HTTP 429 that
+says a quota is used up (for example `insufficient_quota` or a usage limit) is a
+hard limit unless the provider asks for a wait of five minutes or less.
 
 This policy is operator-owned global configuration. Project `.snow/config.json`
 files cannot modify it. Root and child agents inherit the same effective policy;

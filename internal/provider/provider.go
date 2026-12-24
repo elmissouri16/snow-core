@@ -5,6 +5,7 @@ package provider
 import (
 	"cmp"
 	"context"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"net"
@@ -207,6 +208,29 @@ func ContextOverflowMessage(message string) bool {
 		return false
 	}
 	return contextOverflowPatterns.MatchString(message)
+}
+
+// A wait this short is throttling even when the response calls it a usage limit.
+const maxThrottleWait = 5 * time.Minute
+
+// usedUpPatterns are how providers say that a quota is spent, not merely busy.
+var usedUpPatterns = regexp.MustCompile(`(?i)usagelimiterror|usage_limit_reached|usage limit reached|insufficient_quota`)
+
+var errorMessagePattern = regexp.MustCompile(`"message"\s*:\s*("(?:[^"\\]|\\.)*")`)
+
+// ThrottleError classifies a rate-limited response. A used-up quota with no
+// short wait is a terminal *LimitError that keeps the provider's explanation,
+// such as when it resets; anything else is a retryable *RateLimitError. body is
+// only matched; message is kept and must already be redacted and bounded.
+func ThrottleError(providerID string, status int, body, message string, retryAfter time.Duration) error {
+	if !usedUpPatterns.MatchString(body) || retryAfter > 0 && retryAfter <= maxThrottleWait {
+		return &RateLimitError{Provider: providerID, Status: status, Message: message, RetryAfter: retryAfter}
+	}
+	var explanation string
+	if match := errorMessagePattern.FindStringSubmatch(message); match != nil && json.Unmarshal([]byte(match[1]), &explanation) == nil {
+		message = explanation
+	}
+	return &LimitError{Provider: providerID, Status: status, Message: message}
 }
 
 func (e *LimitError) Error() string {

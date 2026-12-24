@@ -468,7 +468,7 @@ func (p *Provider) Chat(ctx context.Context, creds auth.Credential, request prot
 		cause := fmt.Errorf("openai-compatible: HTTP %d: %s", resp.StatusCode, truncate(message, 500))
 		if advice, retryable := providerpkg.HTTPRetryAdvice(resp.StatusCode, resp.Header, time.Now(), 24*time.Hour); retryable {
 			if advice.Kind == providerpkg.RetryRateLimit {
-				return newErrorStream(ctx, &providerpkg.RateLimitError{Provider: p.providerID, Status: resp.StatusCode, Message: message, RetryAfter: advice.RetryAfter}), nil
+				return newErrorStream(ctx, providerpkg.ThrottleError(p.providerID, resp.StatusCode, string(snippet), message, advice.RetryAfter)), nil
 			}
 			return newErrorStream(ctx, &providerpkg.AdvisedError{Err: cause, Advice: advice}), nil
 		}

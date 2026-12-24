@@ -286,7 +286,7 @@ func (s *retryingCodexStream) startAttempt() (protocol.EventStream, error) {
 		}
 		advice, retryable := providerpkg.HTTPRetryAdvice(resp.StatusCode, resp.Header, now, 24*time.Hour)
 		if retryable && advice.Kind == providerpkg.RetryRateLimit {
-			return nil, &providerpkg.RateLimitError{Provider: ProviderID, Status: resp.StatusCode, Message: message, RetryAfter: advice.RetryAfter}
+			return nil, providerpkg.ThrottleError(ProviderID, resp.StatusCode, string(snippet), message, advice.RetryAfter)
 		}
 		responseErr := responseError(resp.StatusCode, snippet, requestID, s.creds.Access, s.creds.Refresh)
 		if retryable {

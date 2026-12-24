@@ -5255,9 +5255,12 @@ these packages. No release containing the initial scan implementation was made.
 
 ## BUG-309: Snow keeps retrying an OpenCode Go usage limit
 
-- **Status:** Open
+- **Status:** Resolved (verified)
 - **Evidence:** An HTTP 429 `GoUsageLimitError` saying the 5-hour limit resets in
   26 minutes is treated as a temporary rate limit. In print/JSON mode each turn
   spent about 3.5 minutes retrying before it failed. Seen with
   `benchmarks/long-task` `bughunt`.
-- **Expected:** Fail at once and show the reset time.
+- **Remediation:** A 429 that says a quota is used up, with no wait of five
+  minutes or less, is a terminal usage limit that keeps the provider's message.
+- **Verification:** `TestThrottleErrorStopsOnUsedUpQuota`; print mode against a
+  local server returning the recorded response exits after one request.

@@ -20,6 +20,8 @@ also include the generated GitHub comparison for the tagged commit.
 
 ### Fixed
 
+- A used-up usage limit now fails at once and shows the provider's message, with
+  the reset time, instead of retrying for minutes.
 - A request the provider rejects as too large no longer ends the turn when there
   is nothing older to compact. Large recent tool results are shortened and it is
   sent again.
