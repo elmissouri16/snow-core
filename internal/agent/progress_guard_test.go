@@ -26,7 +26,7 @@ type policyProvider struct {
 func (p *policyProvider) Chat(ctx context.Context, req protocol.ChatRequest) (protocol.EventStream, error) {
 	input := estimateRequestTokens(req.Messages, req.System, req.Tools)
 	p.tokens += input
-	if strings.Contains(req.System, "working-state checkpoint") {
+	if isSummaryRequest(req) {
 		p.compactions++
 		return &sliceStream{ctx: ctx, evs: []protocol.StreamEvent{{Type: protocol.EvStreamTextDelta, Text: "checkpoint"}, {Type: protocol.EvStreamDone, StopReason: protocol.StopStop}}}, nil
 	}

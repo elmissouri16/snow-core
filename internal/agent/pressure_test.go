@@ -51,8 +51,14 @@ func TestOrdinaryTurnAutoCompactsInsideToolChain(t *testing.T) {
 	if err := a.Prompt(context.Background(), "continue"); err != nil {
 		t.Fatal(err)
 	}
-	if p.call != 3 || !strings.Contains(p.requests[1].System, "working-state checkpoint") || p.requests[2].Messages[0].Role != protocol.RoleCustom {
+	if p.call != 3 || !isSummaryRequest(p.requests[1]) || p.requests[2].Messages[0].Role != protocol.RoleCustom {
 		t.Fatalf("calls=%d requests=%+v", p.call, p.requests)
+	}
+	// The summary continues the turn request, so the prompt cache serves it.
+	turn, summary := p.requests[0], p.requests[1]
+	if summary.System != turn.System || len(summary.Tools) != len(turn.Tools) || len(turn.Tools) == 0 ||
+		summary.SessionAffinityKey != turn.SessionAffinityKey || summary.Messages[0].ID != turn.Messages[0].ID {
+		t.Fatalf("summary request does not reuse the turn prefix: %+v", summary)
 	}
 }
 
@@ -94,7 +100,7 @@ func TestLongActiveToolTurnAutoCompactsCompletedCycles(t *testing.T) {
 	if len(p.requests) != 6 {
 		t.Fatalf("provider requests=%d, want four tool cycles, summary, continuation", len(p.requests))
 	}
-	if !strings.Contains(p.requests[4].System, compact.WorkingStateTitle) {
+	if !isSummaryRequest(p.requests[4]) {
 		t.Fatalf("fifth request was not compaction summary: %q", p.requests[4].System)
 	}
 	continued := p.requests[5].Messages

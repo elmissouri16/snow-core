@@ -159,7 +159,9 @@ type terminalGoalSummaryFailureProvider struct {
 }
 
 func (p *terminalGoalSummaryFailureProvider) Chat(ctx context.Context, req protocol.ChatRequest) (protocol.EventStream, error) {
-	if strings.Contains(req.System, "working-state checkpoint") {
+	last := req.Messages[len(req.Messages)-1].Content
+	if strings.Contains(req.System, "working-state checkpoint") ||
+		len(last) > 0 && strings.HasPrefix(last[0].Text, "This is an automatic message from Snow") {
 		p.summaryCalls.Add(1)
 		return fake.New([]fake.Step{{Kind: fake.StepError, Err: errors.New("private summary outage")}}).Chat(ctx, req)
 	}
@@ -238,7 +240,7 @@ func TestTerminalGoalFailureFromAutomaticSummarizerStream(t *testing.T) {
 			t.Fatal("automatic goal worker did not reach failed compaction boundary")
 		}
 	}
-	if !compactFailed || !diagnosed || p.summaryCalls.Load() != 1 || p.CallCount() != 1 {
+	if !compactFailed || !diagnosed || p.summaryCalls.Load() != 2 || p.CallCount() != 1 {
 		t.Fatalf("wrong core path: compactFailed=%v diagnosed=%v summaries=%d goalCalls=%d", compactFailed, diagnosed, p.summaryCalls.Load(), p.CallCount())
 	}
 	if runtime.IsRunning() || m.busy || m.terminalActivity() != terminalFailed {

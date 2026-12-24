@@ -365,3 +365,15 @@ func TestManualCompactFallsBackWhenProviderFails(t *testing.T) {
 		t.Fatalf("fallback result = %+v", result)
 	}
 }
+
+// isSummaryRequest reports whether a request asks for a checkpoint, either on
+// its own or as a continuation of the turn.
+func isSummaryRequest(req protocol.ChatRequest) bool {
+	if strings.Contains(req.System, "working-state checkpoint") {
+		return true
+	}
+	if len(req.Messages) == 0 || len(req.Messages[len(req.Messages)-1].Content) == 0 {
+		return false
+	}
+	return strings.HasPrefix(req.Messages[len(req.Messages)-1].Content[0].Text, compactionSummaryRequest)
+}

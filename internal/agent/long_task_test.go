@@ -52,7 +52,7 @@ func TestLongTaskAfterEarlierTurnCompactsInsideTurnAndKeepsRequest(t *testing.T)
 		t.Fatalf("provider calls = %d", p.call)
 	}
 	asked := p.requests[5].Messages
-	if asked[len(asked)-1].Content[0].Text != compactionSummaryRequest {
+	if !isSummaryRequest(p.requests[5]) {
 		t.Fatalf("summary request ends with %+v", asked[len(asked)-1])
 	}
 	if p.requests[6].MaxTokens <= p.requests[5].MaxTokens {

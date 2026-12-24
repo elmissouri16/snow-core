@@ -7,6 +7,8 @@ also include the generated GitHub comparison for the tagged commit.
 
 ### Changed
 
+- Automatic compaction during a task asks for its summary as a continuation of
+  the conversation, so the provider's prompt cache covers most of that request.
 - `grep` can return context lines around matches or only the matching file paths.
   It now prints each path once above its matches, and a long `glob` listing is
   grouped by directory. Plugins still receive `path:line: text`.

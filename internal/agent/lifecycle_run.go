@@ -533,6 +533,7 @@ func (a *Agent) run(ctx context.Context) error {
 		stop, err := a.streamTurnWithErrors(ctx, req, false)
 		if err == nil || providerFailureActivity(err) {
 			a.keepDeferredTools(req.Tools)
+			a.rememberTurnRequest(req)
 			a.oneTimeContextDelivered()
 			for _, fragment := range req.InternalContext {
 				if reusableInternalContext(fragment) {

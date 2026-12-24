@@ -620,6 +620,10 @@ complete tool cycles, keeping at least two. Snow copies your messages from the
 compacted part into the checkpoint word for word (long messages lose their
 middle, and only the first and newest are kept past about 12,000 characters).
 A summary cut off at `summary_max_tokens` is retried once with more room.
+During a task, the automatic summary continues the last request, with the same
+system prompt, tools, reasoning effort and history, so that the prompt cache
+covers it. Manual and overflow compaction send a separate, shorter request, which
+is also used if the first returns no summary.
 If a provider still rejects a request as too large, because there is nothing
 older to compact or the newest results are too big, Snow sends results over
 6 KiB shortened to 2 KiB from each end and tries again. History keeps them whole.

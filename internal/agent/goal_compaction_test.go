@@ -250,7 +250,7 @@ func TestGoalAutoCompactsCompletedCyclesAfterLongSingleTurnStops(t *testing.T) {
 	if goal.Status != protocol.GoalComplete || p.call != 7 {
 		t.Fatalf("goal=%+v calls=%d requests=%+v", goal, p.call, p.requests)
 	}
-	if !strings.Contains(p.requests[4].System, "working-state checkpoint") {
+	if !isSummaryRequest(p.requests[4]) {
 		t.Fatalf("fifth request was not compaction summary: %q", p.requests[4].System)
 	}
 	continued := p.requests[5].Messages
@@ -302,7 +302,7 @@ func TestGoalAutoCompactsMailboxHeadedActiveToolChain(t *testing.T) {
 	if goal.Status != protocol.GoalComplete || p.call != 6 {
 		t.Fatalf("goal=%+v calls=%d requests=%+v", goal, p.call, p.requests)
 	}
-	if !strings.Contains(p.requests[3].System, "working-state checkpoint") {
+	if !isSummaryRequest(p.requests[3]) {
 		t.Fatalf("fourth request was not the compaction summary: %q", p.requests[3].System)
 	}
 	continued := p.requests[4].Messages

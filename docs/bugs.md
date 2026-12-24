@@ -5252,3 +5252,12 @@ these packages. No release containing the initial scan implementation was made.
 - **Remediation:** Send large recent tool results shortened and retry. History is
   unchanged and the full text stays readable as an artifact.
 - **Verification:** `TestContextOverflowShortensRecentToolResults`.
+
+## BUG-309: Snow keeps retrying an OpenCode Go usage limit
+
+- **Status:** Open
+- **Evidence:** An HTTP 429 `GoUsageLimitError` saying the 5-hour limit resets in
+  26 minutes is treated as a temporary rate limit. In print/JSON mode each turn
+  spent about 3.5 minutes retrying before it failed. Seen with
+  `benchmarks/long-task` `bughunt`.
+- **Expected:** Fail at once and show the reset time.

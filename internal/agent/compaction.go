@@ -350,7 +350,16 @@ func (a *Agent) compactActiveContextMessages(ctx context.Context, trigger compac
 
 	retainedRefs, referenceVerificationErr := a.verifiedCompactedArtifactReferences(ctx, plan.CompactionCandidates)
 	summaryInput := a.pruneHistoricalToolResults(ctx, plan.CompactionCandidates)
-	summary, summaryErr := a.summarizeForCompaction(ctx, summaryInput)
+	var summary string
+	var summaryErr error
+	cached := false
+	// Mid-task, the history is already in the provider's cache.
+	if trigger == compactionPressure || trigger == compactionToolHistory {
+		summary, cached, summaryErr = a.summarizeFromTurnPrefix(ctx, plan.CompactionCandidates)
+	}
+	if !cached && summaryErr == nil {
+		summary, summaryErr = a.summarizeForCompaction(ctx, summaryInput)
+	}
 	usedFallback := false
 	if summaryErr == nil && strings.TrimSpace(summary) == "" {
 		summaryErr = errors.New("provider returned a blank compaction summary")
@@ -453,6 +462,16 @@ const compactionSummaryRequest = "This is an automatic message from Snow, not fr
 // errSummaryTruncated reports a summary that stopped at its output limit.
 var errSummaryTruncated = errors.New("provider summary was cut off at its length limit")
 
+const cutOffSummaryNote = "\n\n(This checkpoint was cut off at its length limit; later details may be missing.)"
+
+// largerSummaryTokens is the room given to the one retry of a cut-off summary.
+func largerSummaryTokens(model protocol.Model, current int) int {
+	if model.ContextWindow > 0 {
+		return min(current*2, model.ContextWindow/3)
+	}
+	return current * 2
+}
+
 // dropOldestForSummary shortens a summary request that does not fit, keeping an
 // earlier checkpoint and never starting on an orphaned tool result.
 func dropOldestForSummary(messages []protocol.Message) []protocol.Message {
@@ -478,8 +497,8 @@ func compactionSummaryMessages(messages []protocol.Message) []protocol.Message {
 	})
 }
 
-func (a *Agent) summarizeForCompaction(ctx context.Context, msgs []protocol.Message) (string, error) {
-	p := a.currentProvider()
+// compactionContract describes the checkpoint a summary must produce.
+func (a *Agent) compactionContract() string {
 	contract := `Create a factual working-state checkpoint for a coding agent, not a conversational recap. Return bounded Markdown using exactly these headings, in this order:
 # Working State Checkpoint
 ## Objective and constraints
@@ -499,21 +518,31 @@ Preserve exact identifiers, paths, artifact IDs, commands, test outcomes, failur
 	if guidance := strings.TrimSpace(a.opts.Compaction.Guidance); guidance != "" {
 		contract += "\n\nAdditional operator guidance (additive; the contract above remains mandatory):\n" + guidance
 	}
+	return contract
+}
+
+func (a *Agent) compactionSummaryTokens(model protocol.Model) int {
 	maxTokens := a.opts.Compaction.SummaryMaxTokens
 	if maxTokens <= 0 {
 		maxTokens = 8000
 	}
-	model := a.Model()
 	if model.ContextWindow > 0 && maxTokens > model.ContextWindow/4 {
 		maxTokens = model.ContextWindow / 4
 	}
 	if maxTokens < 128 {
 		maxTokens = 128
 	}
+	return maxTokens
+}
+
+func (a *Agent) summarizeForCompaction(ctx context.Context, msgs []protocol.Message) (string, error) {
+	p := a.currentProvider()
+	model := a.Model()
+	maxTokens := a.compactionSummaryTokens(model)
 	req := protocol.ChatRequest{
 		Model:                   model,
 		Messages:                withoutUnsupportedImages(model, summaryRequestMessages(msgs)),
-		System:                  contract,
+		System:                  a.compactionContract(),
 		MaxTokens:               maxTokens,
 		Thinking:                protocol.ThinkingOff,
 		SessionAffinityKey:      a.requestAffinityKey("compaction"),
@@ -543,15 +572,12 @@ Preserve exact identifiers, paths, artifact IDs, commands, test outcomes, failur
 			return summary, nil
 		}
 		if errors.Is(err, errSummaryTruncated) {
-			larger := req.MaxTokens * 2
-			if model.ContextWindow > 0 {
-				larger = min(larger, model.ContextWindow/3)
-			}
+			larger := largerSummaryTokens(model, req.MaxTokens)
 			if !grown && larger > req.MaxTokens {
 				grown, req.MaxTokens = true, larger
 				continue
 			}
-			return summary + "\n\n(This checkpoint was cut off at its length limit; later details may be missing.)", nil
+			return summary + cutOffSummaryNote, nil
 		}
 		if provider.IsContextWindowExceeded(err) && shortened < 2 && ctx.Err() == nil {
 			if fewer := dropOldestForSummary(msgs); len(fewer) < len(msgs) {

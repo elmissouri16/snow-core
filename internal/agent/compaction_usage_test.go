@@ -81,7 +81,7 @@ func TestCompactionAccountsAutomaticGoalUsage(t *testing.T) {
 				if usage.Cost == nil || math.Abs(usage.Cost.Total-0.3) > 1e-9 || len(got.EstimatedCosts) != 1 || math.Abs(got.EstimatedCosts[0].Total-0.3) > 1e-9 {
 					t.Fatalf("session cost=%+v goal costs=%+v", usage.Cost, got.EstimatedCosts)
 				}
-				if len(p.requests) < 3 || !strings.Contains(p.requests[1].System, "working-state checkpoint") {
+				if len(p.requests) < 3 || !isSummaryRequest(p.requests[1]) {
 					t.Fatal("summary was not requested")
 				}
 				if limited {

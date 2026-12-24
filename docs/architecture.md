@@ -1261,7 +1261,9 @@ forks; stale or forged markers are ignored. Transcript persistence failures emit
 a lifecycle warning, while full append-only session history remains the
 authority for replay. Outside the tool-history trigger, the planner also cuts
 between cycles of the newest turn when retaining whole turns would keep more
-than half the window (much less after a provider overflow). The summary request
+than half the window (much less after a provider overflow). Pressure and tool-history
+compaction first continue the last turn request to reuse its cached prefix. The
+separate summary request
 ends with an explicit instruction, drops its oldest half if it does not fit, and
 the agent appends the compacted user messages verbatim to the checkpoint. The
 deterministic local fallback partitions command and
