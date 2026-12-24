@@ -255,6 +255,7 @@ type Agent struct {
 	autoStop           bool
 	goalRun            *GoalRunHandle
 	compactionRun      *CompactionRunHandle
+	squeezed           map[string]bool // tool results sent shortened; see squeezeToolResults
 	autoPending        bool
 	autoEmpty          int
 	autoEmptyGoal      string

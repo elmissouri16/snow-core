@@ -5241,3 +5241,14 @@ these packages. No release containing the initial scan implementation was made.
   disk was intact.
 - **Remediation:** Ignore an unresolved marker when a later one resolves.
 - **Verification:** `TestSQLiteNewerCheckpointBeatsOlderMarkerInRetainedTail`.
+
+## BUG-308: Large recent tool results ended the turn when the context overflowed
+
+- **Status:** Resolved (verified)
+- **Evidence:** After a provider rejected a request as too large, compaction found
+  no older turn to summarize, or left the newest results too big, and the turn
+  ended with `no complete older turns are available to compact` or the provider's
+  error. Seen with `benchmarks/long-task` `bughunt` at a 32,000-token window.
+- **Remediation:** Send large recent tool results shortened and retry. History is
+  unchanged and the full text stays readable as an artifact.
+- **Verification:** `TestContextOverflowShortensRecentToolResults`.

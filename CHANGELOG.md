@@ -18,6 +18,9 @@ also include the generated GitHub comparison for the tagged commit.
 
 ### Fixed
 
+- A request the provider rejects as too large no longer ends the turn when there
+  is nothing older to compact. Large recent tool results are shortened and it is
+  sent again.
 - A task on a model whose provider reports no context window is now compacted
   automatically, assuming a 128,000-token window.
 - An unfinished plan and running background processes are recorded in the

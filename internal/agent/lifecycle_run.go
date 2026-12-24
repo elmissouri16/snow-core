@@ -545,30 +545,26 @@ func (a *Agent) run(ctx context.Context) error {
 			return err
 		}
 		if err != nil {
-			if !overflowRecovered && a.autoThresholdPercent() > 0 && ctx.Err() == nil && provider.IsContextWindowExceeded(err) {
+			if a.autoThresholdPercent() > 0 && ctx.Err() == nil && provider.IsContextWindowExceeded(err) {
 				if !providerFailureActivity(err) {
 					parent := a.opts.Session.BranchTip()
 					if persistErr := a.persistAssistant(newID(), parent, nil, protocol.StopError, nil, err.Error(), nil); persistErr != nil {
 						return errors.Join(err, persistErr)
 					}
 				}
-				result, compactErr := a.compactActiveContext(ctx, compactionOverflow)
-				if compactErr == nil && result.SummarizedMessages > 0 {
+				recovered, recoverErr := a.recoverContextOverflow(ctx, overflowRecovered)
+				if recoverErr != nil {
+					a.publish(protocol.AgentEvent{Type: protocol.EvError, Message: err.Error()})
+					return errors.Join(err, recoverErr)
+				}
+				if recovered {
 					clear(persistedInternalContext)
 					overflowRecovered = true
-					a.mu.Lock()
-					a.latestContextTokens = 0
-					a.latestRequestEstimate = 0
-					a.mu.Unlock()
 					providerAttempts = 0
 					retryStarted = time.Time{}
 					retryRecovery = false
 					turn-- // the failed oversized request did not complete a model round
 					continue
-				}
-				if compactErr != nil {
-					a.publish(protocol.AgentEvent{Type: protocol.EvError, Message: err.Error()})
-					return errors.Join(err, fmt.Errorf("agent: overflow recovery compaction: %w", compactErr))
 				}
 			}
 

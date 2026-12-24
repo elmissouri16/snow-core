@@ -322,6 +322,12 @@ func (a *Agent) compactActiveContextMessages(ctx context.Context, trigger compac
 	}
 	a.publish(protocol.AgentEvent{Type: protocol.EvCompactionStarted, Message: message})
 	if len(plan.CompactionCandidates) == 0 {
+		if trigger == compactionOverflow {
+			if shortened := a.squeezeToolResults(msgs); shortened > 0 {
+				a.publish(protocol.AgentEvent{Type: protocol.EvCompactionDone, Message: fmt.Sprintf("nothing older to compact; shortened %d large tool results", shortened), Compaction: &result})
+				return result, nil
+			}
+		}
 		if automatic {
 			err := errors.New("context threshold reached but no complete older turns are available to compact")
 			a.publish(protocol.AgentEvent{Type: protocol.EvCompactionDone, Message: err.Error(), IsError: true, Compaction: &result})
