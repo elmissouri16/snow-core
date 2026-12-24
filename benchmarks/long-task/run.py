@@ -3,7 +3,7 @@
 
 Uses a real provider and costs money. See README.md.
 """
-import argparse, json, os, pathlib, random, shutil, subprocess, tempfile, threading, time
+import argparse, json, os, pathlib, random, re, shutil, sqlite3, subprocess, tempfile, threading, time
 import urllib.error, urllib.request
 from concurrent.futures import ThreadPoolExecutor, as_completed
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
@@ -14,7 +14,11 @@ import fleet
 HERE = pathlib.Path(__file__).resolve().parent
 REPO = HERE.parent.parent
 UPSTREAM = "https://opencode.ai/zen/go/v1"
+limited = threading.Event()
 COMMON_TOOLS = "read,write,edit,bash,grep,glob"
+# Part of the request Snow sends to summarize history for compaction.
+SUMMARY_MARK = b"This is an automatic message from Snow"
+LINE_NUMBER = re.compile(r"^(?:[\w./-]+:)?\d+[\t:-] ?")
 
 
 def proxy(window, stats):
@@ -63,7 +67,7 @@ def proxy(window, stats):
             self.send_header("Content-Type", upstream.headers.get("Content-Type", "text/event-stream"))
             self.send_header("Connection", "close")
             self.end_headers()
-            usage = None
+            usage, summary = None, SUMMARY_MARK in body
             for line in upstream:
                 self.wfile.write(line)
                 self.wfile.flush()
@@ -76,11 +80,44 @@ def proxy(window, stats):
                     stats["input"] += usage["prompt_tokens"]
                     stats["cached"] += details.get("cached_tokens") or usage.get("prompt_cache_hit_tokens") or 0
                     stats["output"] += usage.get("completion_tokens", 0)
+                    stats["peak"] = max(stats["peak"], usage["prompt_tokens"])
+                    if summary:
+                        stats["summaries"] += 1
+                        stats["summary_input"] += usage["prompt_tokens"]
+                        stats["summary_cached"] += (details.get("cached_tokens")
+                                                    or usage.get("prompt_cache_hit_tokens") or 0)
+                        stats["summary_output"] += usage.get("completion_tokens", 0)
             self.close_connection = True
 
     server = ThreadingHTTPServer(("127.0.0.1", 0), Handler)
     threading.Thread(target=server.serve_forever, daemon=True).start()
     return server
+
+
+def rereads(session):
+    """Estimate tool output tokens, and those already returned before a compaction."""
+    before, since, total, again = set(), set(), 0, 0
+    database = sqlite3.connect(session)
+    for kind, raw in database.execute("select entry_type, message from entries order by seq"):
+        if kind == "compaction":
+            before |= since
+            since = set()
+        if kind != "message":
+            continue
+        message = json.loads(raw)
+        if message["role"] != "tool_result":
+            continue
+        for block in message.get("content") or []:
+            for line in block.get("text", "").splitlines():
+                line = LINE_NUMBER.sub("", line).strip()
+                total += len(line)
+                if len(line) < 20:  # too common to mean the same file
+                    continue
+                if line in before and line not in since:
+                    again += len(line)
+                since.add(line)
+    database.close()
+    return dict(tool_tokens=total // 4, reread_tokens=again // 4)
 
 
 class BugHunt:
@@ -166,8 +203,10 @@ TASKS = {task.name: task for task in (BugHunt(), Fleet())}
 
 def run(job, args, config):
     task, variant, binary, rep = job
-    stats = dict(requests=0, rejected=0, input=0, cached=0, output=0)
-    server = proxy(task.window, stats)
+    stats = dict(requests=0, rejected=0, input=0, cached=0, output=0, peak=0,
+                 summaries=0, summary_input=0, summary_cached=0, summary_output=0)
+    window = args.window or task.window
+    server = proxy(window, stats)
     root = pathlib.Path(tempfile.mkdtemp(prefix=f"{task.name}-{variant}-{rep}-", dir=args.work))
     workspace = root / "ws"
     workspace.mkdir()
@@ -180,6 +219,9 @@ def run(job, args, config):
                PYTHONDONTWRITEBYTECODE="1")
     events, errors, start = [], [], time.monotonic()
     for number, prompt in enumerate(task.turns()):
+        if limited.is_set():
+            errors.append("skipped: provider usage limit")
+            break
         command = [binary, "--config", str(config), "--auth", args.auth, "--mode", "json",
                    "--provider", "opencode-go", "--model", args.model,
                    "--base-url", f"http://127.0.0.1:{server.server_port}", "--permission", "allow",
@@ -194,7 +236,13 @@ def run(job, args, config):
             errors.append(f"turn {number}: timeout")
             break
         if code:
-            errors.append(f"turn {number}: exit {code}: {(root / f'turn{number}.err').read_text()[-200:]}")
+            message = (root / f"turn{number}.err").read_text()
+            errors.append(f"turn {number}: exit {code}: {message[-200:]}")
+            if "usage limit" in message.lower():
+                limited.set()
+        if limited.is_set():  # later turns and runs cannot succeed either
+            errors.append("stopped: provider usage limit")
+            break
         for line in log.read_text().splitlines():
             try:
                 events.append(json.loads(line))
@@ -202,15 +250,16 @@ def run(job, args, config):
                 pass
     server.shutdown()
     compactions = sum(e.get("type") == "compaction_done" for e in events)
-    return dict(task=task.name, variant=variant, rep=rep, seconds=round(time.monotonic() - start),
+    return dict(task=task.name, window=window, variant=variant, rep=rep, seconds=round(time.monotonic() - start),
                 compactions=compactions, tools=sum(e.get("type") == "tool_start" for e in events),
-                errors=errors, dir=str(root), **stats, **task.check(workspace, events))
+                errors=errors, dir=str(root), **stats, **rereads(root / "session.db"), **task.check(workspace, events))
 
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--snow", action="append", required=True, metavar="NAME=PATH", help="repeat to compare")
     parser.add_argument("--task", action="append", choices=sorted(TASKS), help="default: all")
+    parser.add_argument("--window", type=int, help="context window to report, in place of each task's")
     parser.add_argument("--model", default="deepseek-v4.1-flash")
     parser.add_argument("--reps", type=int, default=3)
     parser.add_argument("--jobs", type=int, default=3)

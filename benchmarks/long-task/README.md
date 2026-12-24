@@ -18,6 +18,10 @@ python3 -B benchmarks/long-task/run.py \
   --snow old=/path/to/old/snow --snow new=/tmp/snow-new --reps 3
 ```
 
+`--window N` replaces both windows. Each result also has the largest request
+(`peak`), the cost of compaction summaries (`summary_*`), and an estimate of tool
+output already returned before a compaction (`reread_tokens`).
+
 Results go to `build/evidence/long-task.jsonl`, one line per run; `--work` keeps
 the workspaces and event logs. It needs Go, Python 3.9 or later, `git`, `tar`,
 and a logged-in `~/.snow/auth.json`.
