@@ -57,3 +57,48 @@ func TestPlannerCutsInsideAnEarlierTurnWhenTheTailStaysLarge(t *testing.T) {
 		t.Fatalf("keep from %d leaves %d tokens", plan.KeepFrom, tail)
 	}
 }
+
+// Nothing can be dropped as a whole turn, and the newest turn has one cycle, so
+// the cut falls inside the large earlier turn.
+func TestPlannerCutsInsideAnEarlierTurnWithoutAnyOtherPlan(t *testing.T) {
+	cycle := func(id string) []protocol.Message {
+		return []protocol.Message{
+			{ID: "a" + id, Role: protocol.RoleAssistant, StopReason: protocol.StopToolUse, Content: []protocol.ContentBlock{{Type: protocol.BlockToolCall, ToolCallID: id, Name: "read"}}},
+			{ID: "r" + id, Role: protocol.RoleTool, ToolCallID: id, Content: []protocol.ContentBlock{protocol.NewTextBlock(strings.Repeat("x", 4000))}},
+		}
+	}
+	msgs := []protocol.Message{
+		{ID: "compaction-c", Role: protocol.RoleCustom, Content: []protocol.ContentBlock{protocol.NewTextBlock("summary")}},
+		protocol.NewUserMessage("u1", "", "long task"),
+	}
+	for _, id := range []string{"1", "2", "3", "4", "5"} {
+		msgs = append(msgs, cycle(id)...)
+	}
+	msgs = append(msgs, protocol.Message{ID: "d", Role: protocol.RoleAssistant, StopReason: protocol.StopStop}, protocol.NewUserMessage("u2", "", "next"))
+	msgs = append(msgs, cycle("6")...)
+	plan := PlannerWithOptions(msgs, PlannerOptions{RetainTokens: 2500, MinRetainedTurns: 3, MaxTailTokens: 3000})
+	if len(plan.CompactionCandidates) == 0 || estimateTokens(msgs[plan.KeepFrom:]) > 3000 {
+		t.Fatalf("keep from %d", plan.KeepFrom)
+	}
+}
+
+func TestCheckpointRecordsOnlyFailedResultsAsFailures(t *testing.T) {
+	result := func(tool, text string) []protocol.Message {
+		return []protocol.Message{{Role: protocol.RoleTool, ToolName: tool, ToolCallID: "c", Content: []protocol.ContentBlock{protocol.NewTextBlock(text)}}}
+	}
+	for _, test := range []struct {
+		tool, text string
+		failed     bool
+	}{
+		{"read", "if err != nil { return errors.New(\"failed\") }", false},
+		{"bash", "exit code 1\nFAIL", true},
+	} {
+		summary, err := DefaultSummarizer(t.Context(), result(test.tool, test.text))
+		if err != nil {
+			t.Fatal(err)
+		}
+		if got := strings.Contains(summary, "for the recorded failure"); got != test.failed {
+			t.Fatalf("%s result recorded as failure = %v:\n%s", test.tool, got, summary)
+		}
+	}
+}

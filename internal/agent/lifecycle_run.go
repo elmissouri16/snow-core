@@ -399,6 +399,7 @@ func hasProviderContinuity(messages []protocol.Message) bool {
 }
 
 func (a *Agent) run(ctx context.Context) error {
+	a.pinEnvironment()
 	stableTools := a.requestToolSchemasWithTurnRouting(false)
 	stableSystem := a.requestSystemPromptForTools(stableTools)
 	admittedFixedTokens := fixedContextTokensWithSchemaBytes(stableSystem, providerSchemaBytes(stableTools))
@@ -521,6 +522,8 @@ func (a *Agent) run(ctx context.Context) error {
 		// Persist one crash-durable logical step boundary immediately before the
 		// first provider attempt. Overflow recovery and transport retries reuse the
 		// same ID; ordinary tool-result continuations allocate a new step.
+		// Before the request, so the records are written with its reply.
+		a.keepDeferredTools(req.Tools)
 		if stepID == "" {
 			stepID = newID()
 			if err := a.persistStepMarker(stepID); err != nil {
@@ -532,7 +535,6 @@ func (a *Agent) run(ctx context.Context) error {
 		reportOnly := a.beginGoalReport()
 		stop, err := a.streamTurnWithErrors(ctx, req, false)
 		if err == nil || providerFailureActivity(err) {
-			a.keepDeferredTools(req.Tools)
 			a.rememberTurnRequest(req)
 			a.oneTimeContextDelivered()
 			for _, fragment := range req.InternalContext {

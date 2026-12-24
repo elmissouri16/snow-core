@@ -634,7 +634,11 @@ older to compact or the newest results are too big, Snow sends results over
 
 Requests send each tool result up to `tool_result_inline_bytes` and do not
 shorten it as it ages, which keeps the provider's prompt cache valid. Only
-compaction replaces older results.
+compaction replaces older results. A session records which extra tools were
+loaded, which results were shortened, and the environment facts in its system
+prompt, so a resumed session sends the same request prefix. If the date or Git
+branch has changed since, the model is told at the end of the next request, and
+the system prompt takes the new facts at the next compaction.
 
 `auto_threshold_percent` defaults to `80`. At safe boundaries between complete
 provider/tool cycles, Snow compacts older complete turns when provider-reported

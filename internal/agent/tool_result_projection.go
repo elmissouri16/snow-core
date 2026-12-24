@@ -49,6 +49,7 @@ func (a *Agent) squeezeToolResults(messages []protocol.Message) int {
 			a.squeezed = make(map[string]bool)
 		}
 		a.squeezed[message.ID] = true
+		a.markRequestStateLocked(shortenedResultsMeta)
 		marked++
 	}
 	return marked

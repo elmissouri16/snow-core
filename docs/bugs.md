@@ -5298,3 +5298,66 @@ these packages. No release containing the initial scan implementation was made.
   tool cycles of an earlier turn.
 - **Verification:** `TestPlannerCutsInsideAnEarlierTurnWhenTheTailStaysLarge`;
   replaying the recorded session cuts at message 35 and keeps about 15k.
+
+## BUG-313: Compaction finds nothing when the newest turn has one tool cycle
+
+- **Status:** Resolved (verified)
+- **Evidence:** The BUG-312 fix searched earlier turns only when another plan already found a
+  cut. With all recent turns protected and one cycle in the newest, no plan
+  existed although the history was over the tail limit. In a turn with an active
+  goal this ended the turn and blocked the goal.
+- **Remediation:** Search earlier turns whenever the kept tail is over its limit.
+- **Verification:** `TestPlannerCutsInsideAnEarlierTurnWithoutAnyOtherPlan`; replaying the
+  recorded history, the planner cuts at message 22 instead of nowhere. A goal
+  still blocks deliberately when no cut exists at all.
+
+## BUG-314: A new process forgets which deferred tools were loaded
+
+- **Status:** Resolved (verified)
+- **Evidence:** Loaded tool names were held only in memory, so a resumed session sent a
+  different tool list and lost the prompt cache. Remaining part of BUG-297.
+- **Remediation:** Record them on the session branch.
+- **Verification:** `TestResumedSessionKeepsRequestState`; against a mock server the tool list
+  only grows across processes.
+
+## BUG-315: The Environment section changes between processes of one session
+
+- **Status:** Resolved (verified)
+- **Evidence:** The section was rebuilt at startup, so a new Git branch or date changed the
+  system prompt of a resumed session and lost the whole prompt cache.
+- **Remediation:** The root session keeps its first section until compaction and reports later
+  changes at the end of a request. Subagent sessions are unchanged.
+- **Verification:** `TestResumedSessionKeepsRequestState`; mock-server runs with a new branch and
+  another date keep the prefix.
+
+## BUG-316: Shortened tool results are sent whole again after a resume
+
+- **Status:** Resolved (verified)
+- **Evidence:** The IDs of shortened results were held only in memory.
+- **Remediation:** Record them on the session branch.
+- **Verification:** `TestResumedSessionKeepsRequestState`; a mock-server overflow followed by two
+  new processes keeps the prefix.
+
+## BUG-317: A U+2028 or U+2029 in tool arguments changes on resume
+
+- **Status:** Resolved (verified)
+- **Evidence:** The live request sent the raw character and the stored form escaped it.
+- **Remediation:** Escape both characters in live tool arguments.
+- **Verification:** Mock-server requests with both characters keep the prefix across processes.
+
+## BUG-318: A resumed, compacted session does not know its context size
+
+- **Status:** Resolved (verified)
+- **Evidence:** A step or turn marker sits between the compaction marker and the next reply,
+  so the reported usage was not found and pressure compaction could not run
+  before the first request of a new process.
+- **Remediation:** Use the append order of the branch entries.
+- **Verification:** `TestResumedContextTokensIgnoreUsageFromBeforeCompaction`.
+
+## BUG-319: A checkpoint lists successful file reads as failures
+
+- **Status:** Resolved (verified)
+- **Evidence:** Any result containing "error" or "failed", including source code, was
+  recorded as a failure.
+- **Remediation:** Record error results and commands that exited nonzero.
+- **Verification:** `TestCheckpointRecordsOnlyFailedResultsAsFailures`.

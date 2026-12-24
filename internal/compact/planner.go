@@ -40,7 +40,7 @@ func PlannerWithOptions(msgs []protocol.Message, opts PlannerOptions) Plan {
 		}
 		// The last turn may be too young to hold the cut, so cut inside an
 		// earlier one.
-		if len(plan.CompactionCandidates) > 0 && estimateTokens(msgs[plan.KeepFrom:]) > opts.MaxTailTokens {
+		if estimateTokens(msgs[plan.KeepFrom:]) > opts.MaxTailTokens {
 			if split := planAnyTurnCycles(msgs, turnStarts, opts); split.KeepFrom > plan.KeepFrom {
 				plan = split
 			}
@@ -727,7 +727,9 @@ func DefaultSummarizer(ctx context.Context, msgs []protocol.Message) (string, er
 				} else {
 					important = append(important, line)
 				}
-				if m.IsError || strings.Contains(strings.ToLower(text), "error") || strings.Contains(strings.ToLower(text), "failed") {
+				// Bash reports a failed command as output with this prefix. Other
+				// text mentioning errors, such as source code, is not a failure.
+				if m.IsError || strings.HasPrefix(text, "exit code ") {
 					failures = append(failures, "See "+section+" entry "+ref+" for the recorded failure.")
 					failurePins = append(failurePins, pinnedFailure{command: commandEvidence, line: line})
 				}

@@ -364,8 +364,16 @@ func TestAgentEndToEndBuiltinWorkflow(t *testing.T) {
 	byID := make(map[string]session.Entry, len(entries))
 	for _, entry := range entries {
 		byID[entry.ID] = entry
-		if entry.Message != nil && entry.Message.Role == protocol.RoleAssistant && !session.IsAgentStepMarker(byID[entry.ParentID]) {
-			t.Fatalf("assistant %q is not directly enclosed by a step marker: parent=%+v", entry.ID, byID[entry.ParentID])
+		if entry.Message == nil || entry.Message.Role != protocol.RoleAssistant {
+			continue
+		}
+		// Request state records are written with the reply, ahead of it.
+		parent := byID[entry.ParentID]
+		for parent.Key == loadedToolsMeta {
+			parent = byID[parent.ParentID]
+		}
+		if !session.IsAgentStepMarker(parent) {
+			t.Fatalf("assistant %q is not enclosed by a step marker: parent=%+v", entry.ID, parent)
 		}
 	}
 }

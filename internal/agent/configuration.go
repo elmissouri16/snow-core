@@ -143,6 +143,7 @@ func New(opts Options) (*Agent, error) {
 	a.toolStarts = make(map[string]time.Time)
 	a.toolDisplays = make(map[string]toolDisplayState)
 	a.activeSkills = restoreActiveSkills(opts.Session, opts.Registry, opts.ToolHost, opts.SkillNames)
+	a.restoreRequestStateLocked(opts.Session)
 	if err := a.restoreThreadSettingsLocked(opts.Session); err != nil {
 		a.bus.Close()
 		a.bus.Wait()
@@ -490,7 +491,7 @@ func (a *Agent) setSessionAdmitted(st session.Store, publish bool) error {
 		return fmt.Errorf("agent: restore session settings: %w", err)
 	}
 	a.opts.Session = st
-	a.loadedDeferred = nil
+	a.restoreRequestStateLocked(st)
 	a.forgetNestedInstructionsLocked()
 	a.pendingInstructions = nil
 	clear(a.artifactRefs)

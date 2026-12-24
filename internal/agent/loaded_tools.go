@@ -25,6 +25,7 @@ func (a *Agent) keepDeferredTools(sent []protocol.ToolSchema) {
 	for _, name := range names {
 		if len(a.loadedDeferred) < maxLoadedDeferredTools && !slices.Contains(a.loadedDeferred, name) {
 			a.loadedDeferred = append(a.loadedDeferred, name)
+			a.markRequestStateLocked(loadedToolsMeta)
 		}
 	}
 }

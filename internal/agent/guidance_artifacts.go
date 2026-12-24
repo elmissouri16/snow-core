@@ -138,7 +138,7 @@ func (a *Agent) requestSystemPromptForTools(schemas []protocol.ToolSchema) strin
 
 func (a *Agent) systemPromptForToolsAndSkills(schemas []protocol.ToolSchema, active map[string]string) string {
 	a.mu.RLock()
-	base := a.opts.SystemPrompt
+	base := a.systemBaseLocked()
 	mode := a.turnMode
 	if !a.running {
 		mode = a.mode

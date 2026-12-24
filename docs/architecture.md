@@ -1138,6 +1138,12 @@ a 10-minute stream-silence watchdog, and a 100 KiB project-context cap.
    tool schemas are actually exposed.
 5. Per-request collaboration-mode instructions from embedded
    `internal/plan/system.md` and activated-skill instructions.
+
+State that changes request bytes without being part of the history (loaded
+deferred tools, shortened results, and the root Environment section) is recorded
+on the session branch, in the same batch as the next reply, and restored when a
+session or branch is opened (`internal/agent/request_state.go`). Keep any new
+such state there, or resumed sessions lose the provider prompt cache.
 6. Goal-bearing turns receive separate trailing internal context rendered from
    embedded templates under `internal/goal/`; this is not system context. When a
    provider attempt produces an assistant boundary, Snow atomically stores each

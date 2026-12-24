@@ -544,6 +544,7 @@ func (a *Agent) SelectBranchAdmitted(branchID string) error {
 		restored, err = loadCollaborationMode(a.opts.Session)
 		if err == nil {
 			a.activeSkills = restoreActiveSkills(a.opts.Session, a.opts.Registry, a.opts.ToolHost, a.opts.SkillNames)
+			a.restoreRequestStateLocked(a.opts.Session)
 			a.mode = restored
 			a.turnMode = restored
 			a.resetTurnIdentityLocked()
@@ -645,6 +646,7 @@ func (a *Agent) ForkWithOptionsAdmitted(opts protocol.BranchForkOptions) (protoc
 		return protocol.SessionBranch{}, errors.Join(err, rollbackErr)
 	}
 	a.activeSkills = restoreActiveSkills(a.opts.Session, a.opts.Registry, a.opts.ToolHost, a.opts.SkillNames)
+	a.restoreRequestStateLocked(a.opts.Session)
 	a.mode = mode
 	a.turnMode = mode
 	a.resetTurnIdentityLocked()

@@ -49,6 +49,32 @@ func latestPersistedContextTokens(messages []protocol.Message) int {
 	return 0
 }
 
+// resumedContextTokens is the context size the provider last reported for the
+// history now in use. After a compaction, the projection places retained
+// messages after the summary too, so only the append order says which were
+// requested since.
+func resumedContextTokens(store session.Store, messages []protocol.Message) int {
+	compacted := len(messages) > 0 && messages[0].Role == protocol.RoleCustom && isCompactionCheckpointText(messageTextBlocks(messages[0]))
+	entries, ok := store.(session.BranchEntryStore)
+	if !compacted || !ok {
+		return latestPersistedContextTokens(messages)
+	}
+	all, err := entries.BranchEntries()
+	if err != nil {
+		return latestPersistedContextTokens(messages)
+	}
+	var after []protocol.Message
+	for _, entry := range all {
+		switch {
+		case entry.Type == session.EntryCompaction:
+			after = after[:0]
+		case entry.Message != nil:
+			after = append(after, *entry.Message)
+		}
+	}
+	return latestPersistedContextTokens(after)
+}
+
 // assumedContextWindow stands in for a model whose provider reports no window,
 // so long tasks on it still compact before the provider rejects them.
 const assumedContextWindow = 128_000
@@ -76,7 +102,7 @@ func (a *Agent) pressureCompactionDue(messages []protocol.Message) bool {
 	estimated := estimateRequestTokens(messages, a.requestSystemPromptForTools(requestTools), requestTools)
 	a.mu.Lock()
 	if a.latestContextTokens <= 0 {
-		a.latestContextTokens = latestPersistedContextTokens(messages)
+		a.latestContextTokens = resumedContextTokens(a.opts.Session, messages)
 	}
 	current := a.latestContextTokens
 	// Provider usage is authoritative for the prior request. Add only estimated
@@ -409,6 +435,7 @@ func (a *Agent) compactActiveContextMessages(ctx context.Context, trigger compac
 	a.latestContextReport = nil
 	a.forgetNestedInstructionsLocked()
 	a.mu.Unlock()
+	a.repinEnvironment()
 	var completionNotes []string
 	if usedFallback {
 		completionNotes = append(completionNotes, "provider summary required deterministic local fallback or repair")

@@ -146,6 +146,16 @@ func (s *failTUIAssistantStore) Append(entry session.Entry) error {
 	return s.MemoryStore.Append(entry)
 }
 
+// The reply can be written in one batch with other entries.
+func (s *failTUIAssistantStore) AppendBatch(entries []session.Entry) error {
+	for _, entry := range entries {
+		if err := s.Append(entry); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
 func TestTurnDoneRestoresQueueRetainedAfterOperationalFailure(t *testing.T) {
 	m := newModel(context.Background(), app.Options{})
 	buildAppForTest(t, m)

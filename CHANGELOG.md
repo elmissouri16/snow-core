@@ -20,6 +20,12 @@ also include the generated GitHub comparison for the tagged commit.
 
 ### Fixed
 
+- Resuming a session keeps the provider's prompt cache: loaded tools, shortened
+  results and the environment facts are now stored with the session.
+- A compacted session knows its context size again after a resume.
+- Compaction no longer reports that nothing can be compacted when a large
+  earlier turn can be cut, which could block a goal.
+- Compaction checkpoints no longer list successful file reads as failures.
 - Compaction no longer frees almost nothing and runs again at once when most of
   the context is in a recent turn.
 - A model that runs tools and then returns nothing is now asked once to finish

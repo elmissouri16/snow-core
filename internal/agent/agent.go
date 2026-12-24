@@ -98,9 +98,12 @@ type Options struct {
 	ToolGuidance              []ToolGuidance
 	FixedContextBudgetPercent int
 	SystemPrompt              string
-	Model                     protocol.Model
-	MaxTurns                  int // 0 = unlimited
-	CallLimit                 int // max tool calls per turn (0 = unlimited)
+	// Environment is the part of SystemPrompt that describes this process. A
+	// session keeps its first one, to preserve the prompt cache across resumes.
+	Environment string
+	Model       protocol.Model
+	MaxTurns    int // 0 = unlimited
+	CallLimit   int // max tool calls per turn (0 = unlimited)
 	// FinishCheck asks once for verification when a turn would end with file
 	// changes that no successful command followed.
 	FinishCheck bool
@@ -257,6 +260,8 @@ type Agent struct {
 	compactionRun      *CompactionRunHandle
 	lastTurnRequest    *protocol.ChatRequest // without history; see summarizeFromTurnPrefix
 	squeezed           map[string]bool       // tool results sent shortened; see squeezeToolResults
+	environment        environmentState      // see request_state.go
+	stateUnsaved       map[string]bool
 	autoPending        bool
 	autoEmpty          int
 	autoEmptyGoal      string

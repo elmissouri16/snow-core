@@ -87,6 +87,9 @@ func (a *Agent) oneTimeContext() []protocol.InternalContextFragment {
 	if a.finish.nudge {
 		fragments = append(fragments, protocol.InternalContextFragment{Source: "empty-answer", Text: emptyAnswerText})
 	}
+	if update, ok := a.environmentUpdateLocked(); ok {
+		fragments = append(fragments, update)
+	}
 	return append(fragments, a.pendingInstructions...)
 }
 

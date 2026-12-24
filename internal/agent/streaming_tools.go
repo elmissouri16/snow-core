@@ -290,7 +290,7 @@ streamLoop:
 	for id, cb := range toolCalls {
 		var compacted bytes.Buffer
 		if len(cb.Arguments) > 0 && json.Compact(&compacted, cb.Arguments) == nil {
-			cb.Arguments = compacted.Bytes()
+			cb.Arguments = escapeLineSeparators(compacted.Bytes())
 			toolCalls[id] = cb
 		}
 	}
@@ -392,8 +392,7 @@ func (a *Agent) persistAbortedBoundary() error {
 }
 
 func (a *Agent) persistAssistant(id, parent string, content []protocol.ContentBlock, stop protocol.StopReason, usage *protocol.Usage, errMsg string, internalContext []protocol.InternalContextFragment) error {
-	entries := make([]session.Entry, 0, len(internalContext)+1)
-	nextParent := parent
+	entries, nextParent := a.requestStateEntries(parent, internalContext)
 	for _, fragment := range internalContext {
 		if err := fragment.Validate(); err != nil {
 			return fmt.Errorf("agent: persist internal context: %w", err)
@@ -951,4 +950,11 @@ func (a *Agent) applyPlanUpdateDetails(details any) {
 	if update != nil {
 		a.publish(protocol.AgentEvent{Type: protocol.EvPlanUpdate, PlanUpdate: update.Clone()})
 	}
+}
+
+// escapeLineSeparators writes U+2028 and U+2029 as the session store does. In
+// valid JSON they can only occur inside strings.
+func escapeLineSeparators(data []byte) []byte {
+	data = bytes.ReplaceAll(data, []byte("\u2028"), []byte(`\u2028`))
+	return bytes.ReplaceAll(data, []byte("\u2029"), []byte(`\u2029`))
 }
