@@ -1,6 +1,7 @@
 package compact
 
 import (
+	"strings"
 	"testing"
 
 	"github.com/elmissouri16/snow-core/pkg/protocol"
@@ -28,5 +29,31 @@ func TestPlannerWithOptionsKeepsCompleteTurnsAndRealBoundary(t *testing.T) {
 		if msg.ToolCallID == "c1" {
 			t.Fatal("tool result split into retained tail")
 		}
+	}
+}
+
+// A large earlier turn is cut between its tool cycles when the newest turn is
+// too young to hold the cut.
+func TestPlannerCutsInsideAnEarlierTurnWhenTheTailStaysLarge(t *testing.T) {
+	big := strings.Repeat("x", 4000)
+	cycle := func(id string) []protocol.Message {
+		return []protocol.Message{
+			{ID: "a" + id, Role: protocol.RoleAssistant, StopReason: protocol.StopToolUse, Content: []protocol.ContentBlock{{Type: protocol.BlockToolCall, ToolCallID: id, Name: "read"}}},
+			{ID: "r" + id, Role: protocol.RoleTool, ToolCallID: id, Content: []protocol.ContentBlock{protocol.NewTextBlock(big)}},
+		}
+	}
+	msgs := []protocol.Message{
+		protocol.NewUserMessage("u1", "", "hi"),
+		{ID: "d1", Role: protocol.RoleAssistant, StopReason: protocol.StopStop},
+		protocol.NewUserMessage("u2", "", "long task"),
+	}
+	for _, id := range []string{"1", "2", "3", "4", "5"} {
+		msgs = append(msgs, cycle(id)...)
+	}
+	msgs = append(msgs, protocol.Message{ID: "d2", Role: protocol.RoleAssistant, StopReason: protocol.StopStop}, protocol.NewUserMessage("u3", "", "next"))
+	msgs = append(msgs, cycle("6")...)
+	plan := PlannerWithOptions(msgs, PlannerOptions{RetainTokens: 2500, MinRetainedTurns: 3, MaxTailTokens: 3000})
+	if tail := estimateTokens(msgs[plan.KeepFrom:]); plan.KeepFrom <= 2 || tail > 3000 {
+		t.Fatalf("keep from %d leaves %d tokens", plan.KeepFrom, tail)
 	}
 }

@@ -31,19 +31,23 @@ func PlannerWithOptions(msgs []protocol.Message, opts PlannerOptions) Plan {
 	}
 
 	turnStarts := completeTurnStarts(msgs)
-	if plan := planAtStarts(msgs, turnStarts, opts); len(plan.CompactionCandidates) > 0 {
-		if opts.MaxTailTokens <= 0 || estimateTokens(msgs[plan.KeepFrom:]) <= opts.MaxTailTokens {
-			return plan
-		}
-		// Dropping older turns leaves too much behind; cut inside the last one.
+	plan := planAtStarts(msgs, turnStarts, opts)
+	if opts.MaxTailTokens > 0 && (len(plan.CompactionCandidates) == 0 || estimateTokens(msgs[plan.KeepFrom:]) > opts.MaxTailTokens) {
+		// Dropping older turns leaves too much behind, or none can be dropped;
+		// cut inside the last one.
 		if split := planLastTurnCycles(msgs, turnStarts, opts); split.KeepFrom > plan.KeepFrom {
-			return split
+			plan = split
 		}
+		// The last turn may be too young to hold the cut, so cut inside an
+		// earlier one.
+		if len(plan.CompactionCandidates) > 0 && estimateTokens(msgs[plan.KeepFrom:]) > opts.MaxTailTokens {
+			if split := planAnyTurnCycles(msgs, turnStarts, opts); split.KeepFrom > plan.KeepFrom {
+				plan = split
+			}
+		}
+	}
+	if len(plan.CompactionCandidates) > 0 {
 		return plan
-	} else if opts.MaxTailTokens > 0 {
-		if split := planLastTurnCycles(msgs, turnStarts, opts); len(split.CompactionCandidates) > 0 {
-			return split
-		}
 	}
 	if opts.AllowActiveToolCycles {
 		starts := activeToolCycleStarts(msgs, turnStarts)
@@ -109,6 +113,25 @@ func planLastTurnCycles(msgs []protocol.Message, turnStarts []int, opts PlannerO
 	}
 	opts.MinRetainedTurns = minRetainedCycles
 	return planAtStarts(msgs, appendToolCycleStarts(msgs, turnStarts, last), opts)
+}
+
+// planAnyTurnCycles cuts between complete tool cycles of any turn, under the
+// same rule for mailbox-headed turns as planLastTurnCycles.
+func planAnyTurnCycles(msgs []protocol.Message, turnStarts []int, opts PlannerOptions) Plan {
+	starts := slices.Clone(turnStarts)
+	for i, from := range turnStarts {
+		if msgs[from].Role == protocol.RoleAgent && !opts.AllowMailboxGoalToolCycles {
+			continue
+		}
+		end := len(msgs)
+		if i+1 < len(turnStarts) {
+			end = turnStarts[i+1]
+		}
+		starts = append(starts, appendToolCycleStarts(msgs[:end], nil, from)...)
+	}
+	slices.Sort(starts)
+	opts.MinRetainedTurns = minRetainedCycles
+	return planAtStarts(msgs, slices.Compact(starts), opts)
 }
 
 const minRetainedCycles = 2

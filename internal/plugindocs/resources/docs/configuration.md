@@ -618,7 +618,9 @@ attempts, elapsed windows up to 24 hours, delays up to 1 hour, and jitter from
 
 When whole turns cannot free enough room, such as during one long task,
 pressure, manual, and overflow compaction also cut between the newest turn's
-complete tool cycles, keeping at least two. Snow copies your messages from the
+complete tool cycles, keeping at least two. If the newest turn is still too young
+for that, the cut falls between the cycles of an earlier turn, even one that
+`min_retained_turns` would keep. Snow copies your messages from the
 compacted part into the checkpoint word for word (long messages lose their
 middle, and only the first and newest are kept past about 12,000 characters).
 A summary cut off at `summary_max_tokens` is retried once with more room.

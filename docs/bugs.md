@@ -5285,3 +5285,16 @@ these packages. No release containing the initial scan implementation was made.
   did not include a goal tool. A second blank reply ends the turn without error.
 - **Verification:** `TestBlankReplyAfterToolsIsAskedOnce`. Not measured against a
   live provider.
+
+## BUG-312: A compaction that frees almost nothing is followed by a second one
+
+- **Status:** Resolved (verified)
+- **Evidence:** In a `benchmarks/long-task` `bughunt` run at a 64k window, a
+  compaction early in the third prompt summarized 4 messages and kept 53
+  (about 50k estimated tokens). The next request (59.6k input, 2k cached) was
+  followed at once by another compaction of 49 messages. Recent turns were all
+  protected and the newest had too few tool cycles to split.
+- **Remediation:** When the kept tail is still over its limit, cut between the
+  tool cycles of an earlier turn.
+- **Verification:** `TestPlannerCutsInsideAnEarlierTurnWhenTheTailStaysLarge`;
+  replaying the recorded session cuts at message 35 and keeps about 15k.

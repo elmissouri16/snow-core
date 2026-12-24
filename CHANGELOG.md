@@ -20,6 +20,8 @@ also include the generated GitHub comparison for the tagged commit.
 
 ### Fixed
 
+- Compaction no longer frees almost nothing and runs again at once when most of
+  the context is in a recent turn.
 - A model that runs tools and then returns nothing is now asked once to finish
   instead of ending the task there.
 - A used-up usage limit now fails at once and shows the provider's message, with

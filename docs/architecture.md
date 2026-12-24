@@ -1234,8 +1234,10 @@ Compaction appends a logical boundary rather than rewriting entries. The
 provider projection replaces an old complete-turn prefix with a structured
 working-state checkpoint and retains at least the configured recent turns.
 Planning fails closed if a boundary would split an assistant tool call from its
-result. Opaque provider continuity leaves context only with its complete owning
-turn. Completed assistant-call/tool-result cycles inside one long tool-driven
+result. When the retained turns are still too large, pressure, manual, and
+overflow compaction cut between the tool cycles of the newest turn, or else of an
+earlier one. Opaque provider continuity leaves context only with its complete
+owning turn. Completed assistant-call/tool-result cycles inside one long tool-driven
 turn are also safe boundaries when prefix projection does not consume the
 retained prior-turn floor, so old cycles may compact while current and recent
 cycles remain exact. They remain eligible after a terminal assistant response.
