@@ -5264,3 +5264,14 @@ these packages. No release containing the initial scan implementation was made.
   minutes or less, is a terminal usage limit that keeps the provider's message.
 - **Verification:** `TestThrottleErrorStopsOnUsedUpQuota`; print mode against a
   local server returning the recorded response exits after one request.
+
+## BUG-310: A shortened-results retry could look like a finished manual compaction
+
+- **Status:** Resolved (verified)
+- **Evidence:** The second shortening retry published `compaction_done` without
+  its `compaction` field, which the TUI treats as a manual compaction, so it
+  could settle the terminal status mid-turn.
+- **Remediation:** Mark the event as automatic compaction.
+- **Verification:** Code review of the consumers; `internal/agent` and
+  `internal/tui` tests pass.
+

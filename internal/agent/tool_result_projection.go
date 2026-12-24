@@ -154,7 +154,7 @@ func (a *Agent) recoverContextOverflow(ctx context.Context, compacted bool) (boo
 		}
 		if shortened := a.squeezeToolResults(messages); shortened > 0 {
 			a.publish(protocol.AgentEvent{Type: protocol.EvCompactionStarted, Message: "provider still rejected the context as too large"})
-			a.publish(protocol.AgentEvent{Type: protocol.EvCompactionDone, Message: fmt.Sprintf("shortened %d large tool results before retrying", shortened)})
+			a.publish(protocol.AgentEvent{Type: protocol.EvCompactionDone, Message: fmt.Sprintf("shortened %d large tool results before retrying", shortened), Compaction: &protocol.CompactionResult{Automatic: true}})
 		}
 	}
 	if summarized == 0 && a.squeezedCount() == before {
