@@ -37,7 +37,7 @@ func TestCreatedGoalAccountsFollowingRequestsAndCompletion(t *testing.T) {
 			p.scripts = [][]protocol.StreamEvent{
 				{goalTokens(100), goalCall("create", "create_goal", `{"objective":"work"`+budget+`}`), goalToolsDone()},
 				{{Type: protocol.EvStreamUsage, Usage: &protocol.Usage{Total: 10, Cost: &protocol.Cost{Currency: "USD", Total: 0.2}}}, goalCall("work", "goal_work", `{}`), goalToolsDone()},
-				{goalTokens(10), goalDone()},
+				{goalTokens(10), {Type: protocol.EvStreamTextDelta, Text: "done"}, goalDone()},
 			}
 			if err := a.Prompt(t.Context(), "create and finish a goal"); err != nil {
 				t.Fatal(err)

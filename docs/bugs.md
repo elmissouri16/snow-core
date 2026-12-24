@@ -5275,3 +5275,13 @@ these packages. No release containing the initial scan implementation was made.
 - **Verification:** Code review of the consumers; `internal/agent` and
   `internal/tui` tests pass.
 
+## BUG-311: A blank reply after tool calls ended the task
+
+- **Status:** Resolved (verified)
+- **Evidence:** A response with no text, tool call or reasoning that directly
+  followed tool calls was accepted as the end of the turn, even when the model
+  had said nothing about the work.
+- **Remediation:** Ask once more when the preceding calls came without text and
+  did not include a goal tool. A second blank reply ends the turn without error.
+- **Verification:** `TestBlankReplyAfterToolsIsAskedOnce`. Not measured against a
+  live provider.

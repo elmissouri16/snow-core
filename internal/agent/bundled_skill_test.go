@@ -68,7 +68,7 @@ func TestPluginNamedSkillDirectActivationRequiresExactMention(t *testing.T) {
 func TestModelCanActivatePluginNamedUserSkill(t *testing.T) {
 	p := &scriptedProvider{scripts: [][]protocol.StreamEvent{
 		{{Type: protocol.EvStreamToolCallDone, ToolCallID: "attempt", ToolName: "activate_skill", Arguments: json.RawMessage(`{"name":"snow-js-plugin"}`)}, {Type: protocol.EvStreamDone, StopReason: protocol.StopToolUse}},
-		{{Type: protocol.EvStreamDone, StopReason: protocol.StopStop}},
+		{{Type: protocol.EvStreamTextDelta, Text: "done"}, {Type: protocol.EvStreamDone, StopReason: protocol.StopStop}},
 	}}
 	st := session.NewMemoryStore(session.Options{})
 	a := pluginNamedSkillAgent(t, p, st)

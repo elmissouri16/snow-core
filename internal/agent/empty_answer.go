@@ -8,19 +8,33 @@ const (
 	emptyAnswerMessage    = "the model returned an empty response"
 )
 
-// noteAnswer records a response that reasoned and then gave neither an answer
-// nor a tool call, which means the turn stopped midway. A plain blank reply is
-// a normal way to end a turn, for example after finishing a goal.
-func (a *Agent) noteAnswer(blocks []protocol.ContentBlock, toolCalls int, thought bool) {
-	empty := thought && toolCalls == 0
+// noteAnswer records a response that gave neither an answer nor a tool call
+// although the turn looks unfinished: it reasoned first, or it directly follows
+// tool calls made without a word of text. Other blank replies are a normal way
+// to end a turn, for example after finishing a goal.
+func (a *Agent) noteAnswer(blocks []protocol.ContentBlock, calls map[string]protocol.ContentBlock, thought bool) {
+	visible := false
 	for _, block := range blocks {
 		if (block.Type == protocol.BlockText || block.Type == protocol.BlockPlan) && block.Text != "" {
-			empty = false
+			visible = true
 		}
 	}
 	a.mu.Lock()
-	a.finish.empty = empty
-	a.mu.Unlock()
+	defer a.mu.Unlock()
+	empty := !visible && len(calls) == 0
+	a.finish.empty = empty && thought
+	a.finish.silent = empty && !thought && a.finish.silentTools
+	if len(calls) == 0 {
+		a.finish.silentTools = false
+		return
+	}
+	a.finish.silentTools = !visible
+	for _, call := range calls {
+		// A goal turn may legitimately end on its bookkeeping.
+		if call.Name == "get_goal" || call.Name == "create_goal" || call.Name == "update_goal" {
+			a.finish.silentTools = false
+		}
+	}
 }
 
 // requestEmptyRetry reports whether an empty response should be asked again,
@@ -28,6 +42,12 @@ func (a *Agent) noteAnswer(blocks []protocol.ContentBlock, toolCalls int, though
 func (a *Agent) requestEmptyRetry() (retry, exhausted bool) {
 	a.mu.Lock()
 	defer a.mu.Unlock()
+	// A blank reply without reasoning may be deliberate, so it is asked about
+	// once and never reported as an error.
+	if a.finish.silent && !a.finish.silentAsked {
+		a.finish.silentAsked, a.finish.nudge = true, true
+		return true, false
+	}
 	if !a.finish.empty {
 		return false, false
 	}

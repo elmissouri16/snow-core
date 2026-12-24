@@ -427,7 +427,7 @@ func TestDeactivateSkillToolRemovesActiveSkillAndPersists(t *testing.T) {
 
 	provider := &scriptedProvider{scripts: [][]protocol.StreamEvent{
 		{{Type: protocol.EvStreamToolCallDone, ToolCallID: "deactivate-call", ToolName: "deactivate_skill", Arguments: json.RawMessage(`{"name":"review"}`)}, {Type: protocol.EvStreamToolCallDone, ToolCallID: "observe-call", ToolName: "observe", Arguments: json.RawMessage(`{}`)}, {Type: protocol.EvStreamDone, StopReason: protocol.StopToolUse}},
-		{{Type: protocol.EvStreamDone, StopReason: protocol.StopStop}},
+		{{Type: protocol.EvStreamTextDelta, Text: "done"}, {Type: protocol.EvStreamDone, StopReason: protocol.StopStop}},
 	}}
 	a, err := New(Options{
 		Provider: provider, Registry: registry, Session: st,
@@ -463,7 +463,7 @@ func TestDeactivateSkillToolRemovesActiveSkillAndPersists(t *testing.T) {
 		t.Fatalf("named deactivation marker missing: %+v", entries)
 	}
 
-	resumedProvider := &scriptedProvider{scripts: [][]protocol.StreamEvent{{{Type: protocol.EvStreamDone, StopReason: protocol.StopStop}}}}
+	resumedProvider := &scriptedProvider{scripts: [][]protocol.StreamEvent{{{Type: protocol.EvStreamTextDelta, Text: "done"}, {Type: protocol.EvStreamDone, StopReason: protocol.StopStop}}}}
 	resumed, err := New(Options{
 		Provider: resumedProvider, Registry: registry, Session: st,
 		Permission: permission.NewService(permission.ModeDeny, nil), SystemPrompt: "base",
@@ -503,7 +503,7 @@ func TestDeactivateSkillToolRequiresAtomicBranchStore(t *testing.T) {
 	}
 	provider := &scriptedProvider{scripts: [][]protocol.StreamEvent{
 		{{Type: protocol.EvStreamToolCallDone, ToolCallID: "deactivate-call", ToolName: "deactivate_skill", Arguments: json.RawMessage(`{"name":"review"}`)}, {Type: protocol.EvStreamDone, StopReason: protocol.StopToolUse}},
-		{{Type: protocol.EvStreamDone, StopReason: protocol.StopStop}},
+		{{Type: protocol.EvStreamTextDelta, Text: "done"}, {Type: protocol.EvStreamDone, StopReason: protocol.StopStop}},
 	}}
 	a, err := New(Options{
 		Provider: provider, Registry: registry, Session: st,

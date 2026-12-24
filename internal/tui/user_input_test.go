@@ -49,7 +49,7 @@ func (p *tuiAskProvider) Chat(_ context.Context, request protocol.ChatRequest) (
 			break
 		}
 	}
-	return &tuiAskStream{events: []protocol.StreamEvent{{Type: protocol.EvStreamDone, StopReason: protocol.StopStop}}}, nil
+	return &tuiAskStream{events: []protocol.StreamEvent{{Type: protocol.EvStreamTextDelta, Text: "done"}, {Type: protocol.EvStreamDone, StopReason: protocol.StopStop}}}, nil
 }
 
 type tuiAskStream struct {

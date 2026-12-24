@@ -213,7 +213,7 @@ func TestLengthTruncatedToolCallsReceiveErrorsWithoutExecution(t *testing.T) {
 			{Type: protocol.EvStreamToolCallDelta, ToolCallID: "truncated", ToolName: "read", Arguments: json.RawMessage(`{"path":`)},
 			{Type: protocol.EvStreamDone, StopReason: protocol.StopLength},
 		},
-		{{Type: protocol.EvStreamDone, StopReason: protocol.StopStop}},
+		{{Type: protocol.EvStreamTextDelta, Text: "done"}, {Type: protocol.EvStreamDone, StopReason: protocol.StopStop}},
 	}}
 	store, err := session.NewSQLiteStore(t.TempDir()+"/session.db", t.TempDir(), session.Options{})
 	if err != nil {
@@ -317,7 +317,7 @@ func TestCompleteCallsOverrideIncorrectStopReason(t *testing.T) {
 			{Type: protocol.EvStreamToolCallDone, ToolCallID: "call", ToolName: "read", Arguments: json.RawMessage(`{}`)},
 			{Type: protocol.EvStreamDone, StopReason: protocol.StopStop},
 		},
-		{{Type: protocol.EvStreamDone, StopReason: protocol.StopStop}},
+		{{Type: protocol.EvStreamTextDelta, Text: "done"}, {Type: protocol.EvStreamDone, StopReason: protocol.StopStop}},
 	}}
 	a, store := setup(t, provider, registry, permission.ModeDeny)
 	if err := a.Prompt(context.Background(), "read"); err != nil {

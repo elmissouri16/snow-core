@@ -20,6 +20,8 @@ also include the generated GitHub comparison for the tagged commit.
 
 ### Fixed
 
+- A model that runs tools and then returns nothing is now asked once to finish
+  instead of ending the task there.
 - A used-up usage limit now fails at once and shows the provider's message, with
   the reset time, instead of retrying for minutes.
 - A request the provider rejects as too large no longer ends the turn when there

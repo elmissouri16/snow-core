@@ -82,7 +82,7 @@ func TestModelActivatedSkillPolicyPreservesParentTaskContract(t *testing.T) {
 			}
 			provider := &scriptedProvider{scripts: [][]protocol.StreamEvent{
 				{{Type: protocol.EvStreamToolCallDone, ToolCallID: "activate", ToolName: "activate_skill", Arguments: json.RawMessage(`{"name":"artifact-helper"}`)}, {Type: protocol.EvStreamDone, StopReason: protocol.StopToolUse}},
-				{{Type: protocol.EvStreamDone, StopReason: protocol.StopStop}},
+				{{Type: protocol.EvStreamTextDelta, Text: "done"}, {Type: protocol.EvStreamDone, StopReason: protocol.StopStop}},
 			}}
 			a, err := New(Options{
 				Provider: provider, Registry: registry, Session: session.NewMemoryStore(session.Options{}),

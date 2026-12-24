@@ -297,7 +297,7 @@ streamLoop:
 
 	collector.Finish()
 	content = assistantResponseContentWithProviderData(thinkingBuf.String(), providerData, collector.Blocks())
-	a.noteAnswer(collector.Blocks(), len(toolOrder), thinkingBuf.Len() > 0)
+	a.noteAnswer(collector.Blocks(), toolCalls, thinkingBuf.Len() > 0)
 	for _, id := range toolOrder {
 		if cb, ok := toolCalls[id]; ok {
 			// RawMessage must contain valid JSON for SQLite/JSONL persistence.

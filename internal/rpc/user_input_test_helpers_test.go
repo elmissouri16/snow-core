@@ -38,7 +38,7 @@ func (p *rpcAskProvider) Chat(_ context.Context, request protocol.ChatRequest) (
 			break
 		}
 	}
-	return &rpcGateStream{}, nil
+	return &rpcEventStream{events: []protocol.StreamEvent{{Type: protocol.EvStreamTextDelta, Text: "done"}, {Type: protocol.EvStreamDone, StopReason: protocol.StopStop}}}, nil
 }
 
 type rpcEventStream struct {

@@ -135,7 +135,7 @@ func TestSuccessfulProviderRoundResetsConsecutiveFailureBackoff(t *testing.T) {
 		{{Type: protocol.EvStreamError, Err: transient}},
 		{{Type: protocol.EvStreamToolCallDone, ToolCallID: "read-1", ToolName: "read_once", Arguments: []byte(`{}`)}, {Type: protocol.EvStreamDone, StopReason: protocol.StopToolUse}},
 		{{Type: protocol.EvStreamError, Err: transient}},
-		{{Type: protocol.EvStreamDone, StopReason: protocol.StopStop}},
+		{{Type: protocol.EvStreamTextDelta, Text: "done"}, {Type: protocol.EvStreamDone, StopReason: protocol.StopStop}},
 	}}
 	reg := tools.NewRegistry()
 	if err := reg.Register(&testTool{name: "read_once", schema: protocol.ToolSchema{Name: "read_once", Parameters: json.RawMessage(`{"type":"object"}`)}, runFunc: func(context.Context, json.RawMessage, tools.ToolHost) tools.ToolResult { return tools.TextResult("ok") }}); err != nil {

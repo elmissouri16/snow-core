@@ -68,7 +68,7 @@ func TestModelCalledSkillActivationRejectedBeforePersistence(t *testing.T) {
 	}
 	provider := &scriptedProvider{scripts: [][]protocol.StreamEvent{
 		{{Type: protocol.EvStreamToolCallDone, ToolCallID: "activate-1", ToolName: "activate_skill", Arguments: json.RawMessage(`{"name":"huge"}`)}, {Type: protocol.EvStreamDone, StopReason: protocol.StopToolUse}},
-		{{Type: protocol.EvStreamDone, StopReason: protocol.StopStop}},
+		{{Type: protocol.EvStreamTextDelta, Text: "done"}, {Type: protocol.EvStreamDone, StopReason: protocol.StopStop}},
 	}}
 	store := session.NewMemoryStore(session.Options{CWD: t.TempDir()})
 	perm := permission.NewService(permission.ModeAllow, nil)

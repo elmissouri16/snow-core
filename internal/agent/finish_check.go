@@ -22,6 +22,10 @@ type finishCheck struct {
 	empty        bool // the last response had neither an answer nor a call
 	emptyRetries int
 	nudge        bool
+
+	silentTools bool // the last calls came without any text
+	silent      bool // a blank reply followed them
+	silentAsked bool
 }
 
 func (a *Agent) observeFinishCheck(name string, out []protocol.ContentBlock, isError bool) {

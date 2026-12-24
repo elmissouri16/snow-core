@@ -54,3 +54,26 @@ func TestImageNoteEmptyAnswerRetryAndNestedInstructions(t *testing.T) {
 		t.Fatalf("empty answer retry = %+v", got)
 	}
 }
+
+// A blank reply straight after silent tool work is asked about once.
+func TestBlankReplyAfterToolsIsAskedOnce(t *testing.T) {
+	tool := &testTool{name: "read", schema: protocol.ToolSchema{Name: "read", Parameters: json.RawMessage(`{"type":"object"}`)}, runFunc: func(context.Context, json.RawMessage, tools.ToolHost) tools.ToolResult {
+		return tools.ToolResult{Content: []protocol.ContentBlock{{Type: protocol.BlockText, Text: "ok"}}}
+	}}
+	registry := tools.NewRegistry()
+	if err := registry.Register(tool); err != nil {
+		t.Fatal(err)
+	}
+	blank := []protocol.StreamEvent{{Type: protocol.EvStreamDone, StopReason: protocol.StopStop}}
+	provider := &scriptedProvider{scripts: [][]protocol.StreamEvent{
+		{{Type: protocol.EvStreamToolCallDone, ToolCallID: "c1", ToolName: "read", Arguments: json.RawMessage(`{}`)}, {Type: protocol.EvStreamDone, StopReason: protocol.StopToolUse}},
+		blank, blank,
+	}}
+	a, _ := setup(t, provider, registry, permission.ModeAllow)
+	if err := a.Prompt(context.Background(), "look"); err != nil {
+		t.Fatal(err)
+	}
+	if provider.call != 3 {
+		t.Fatalf("calls = %d", provider.call)
+	}
+}

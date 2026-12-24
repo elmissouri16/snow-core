@@ -190,7 +190,7 @@ func TestSearchToolsExpandsNextContinuation(t *testing.T) {
 			{Type: protocol.EvStreamToolCallDone, ToolCallID: "search-1", ToolName: "search_tools", Arguments: json.RawMessage(`{"query":"mail"}`)},
 			{Type: protocol.EvStreamDone, StopReason: protocol.StopToolUse},
 		},
-		{{Type: protocol.EvStreamDone, StopReason: protocol.StopStop}},
+		{{Type: protocol.EvStreamTextDelta, Text: "done"}, {Type: protocol.EvStreamDone, StopReason: protocol.StopStop}},
 	}}
 	agent := newRoutingAgent(t, provider, registry, &fakeRouter{count: 2, matches: []tools.ToolMatch{{ID: "base_tool"}}}, permission.ModeAllow)
 	if err := agent.Prompt(context.Background(), "catalog"); err != nil {

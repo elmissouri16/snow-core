@@ -106,7 +106,7 @@ func (p *sdkAskProvider) Chat(_ context.Context, request protocol.ChatRequest) (
 			break
 		}
 	}
-	return &sdkEventStream{events: []protocol.StreamEvent{{Type: protocol.EvStreamDone, StopReason: protocol.StopStop}}}, nil
+	return &sdkEventStream{events: []protocol.StreamEvent{{Type: protocol.EvStreamTextDelta, Text: "done"}, {Type: protocol.EvStreamDone, StopReason: protocol.StopStop}}}, nil
 }
 
 type sdkEventStream struct {
