@@ -11,6 +11,7 @@ import (
 	"strings"
 	"sync"
 	"testing"
+	"time"
 )
 
 func inventoryTestList(t *testing.T, root, cwd string, count int) []SessionInfo {
@@ -111,7 +112,7 @@ func TestInventoryCacheWALOnlyWriteAndRootOnlyDurability(t *testing.T) {
 		t.Fatal(err)
 	}
 	after, ok := fingerprintInventory(store.Path())
-	if !ok || !(inventoryFingerprint{before[0]}).equal(inventoryFingerprint{after[0]}) || before.equal(after) {
+	if !ok || before[0] != after[0] || before == after {
 		t.Fatal("fixture must change WAL without changing DB stamp")
 	}
 	rows := inventoryTestList(t, root, cwd, 1)
@@ -149,7 +150,7 @@ func TestInventoryCacheWALOnlyWriteAndRootOnlyDurability(t *testing.T) {
 		t.Fatalf("active branch switch returned stale inspection: %+v", rows)
 	}
 	after, ok = fingerprintInventory(store.Path())
-	if !ok || !(inventoryFingerprint{before[0]}).equal(inventoryFingerprint{after[0]}) {
+	if !ok || before[0] != after[0] {
 		t.Fatal("title and branch changes must remain WAL-only")
 	}
 }
@@ -272,11 +273,11 @@ func TestInventoryCacheSameInodeRestoredMtime(t *testing.T) {
 	if _, err := db.Exec(`UPDATE session_meta SET name='new' WHERE singleton=1`); err != nil {
 		t.Fatal(err)
 	}
-	if err := os.Chtimes(path, before[0].info.ModTime(), before[0].info.ModTime()); err != nil {
+	if err := os.Chtimes(path, time.Unix(0, before[0].ModTime), time.Unix(0, before[0].ModTime)); err != nil {
 		t.Fatal(err)
 	}
 	after, ok := fingerprintInventory(path)
-	if !ok || !os.SameFile(before[0].info, after[0].info) || before[0].info.Size() != after[0].info.Size() || !before[0].info.ModTime().Equal(after[0].info.ModTime()) {
+	if !ok || before[0].Inode != after[0].Inode || before[0].Size != after[0].Size || before[0].ModTime != after[0].ModTime {
 		t.Fatal("fixture must preserve inode, size and mtime")
 	}
 	rows := inventoryTestList(t, root, cwd, 1)

@@ -37,7 +37,7 @@ and the supported global/project fields.
 | `~/.snow/auth.json` | Provider credentials | Atomic writes, mode `0600` |
 | `~/.snow/trust.json` | Canonical project decisions | Atomic locked writes, mode `0600` |
 | `~/.snow/permissions.json` | Approvals saved from the terminal UI, per project | Mode `0600`; delete an entry to revoke it |
-| `~/.snow/sessions/` | Per-project SQLite sessions | Child histories live beside root databases under `.db.agents/` |
+| `~/.snow/sessions/` | Per-project SQLite sessions | Child histories live beside root databases under `.db.agents/`; `.inventory.json` caches the session list and is safe to delete |
 | `~/.snow/keybindings.yaml` | Global TUI key overrides | Strict versioned YAML, maximum 64 KiB |
 | `~/.snow/themes/*.yaml` | Global custom themes | Up to 64 regular non-symlink files |
 | `~/.snow/search.yaml` | Global grep/glob policy | Strict versioned YAML |

@@ -245,6 +245,8 @@ func (f *FileIndex) DeleteWithIDs(cwd, path, expectedID string) ([]string, error
 		return ownedIDs, fmt.Errorf("session: remove deletion quarantine: %w", err)
 	}
 	removeQuarantine = false
+	// The saved inventory still names the deleted session.
+	_ = root.Remove(filepath.Join(parent, inventoryFileName))
 	if err := root.Remove(rel + ".lock"); err != nil && !os.IsNotExist(err) {
 		return ownedIDs, fmt.Errorf("session: remove lifetime lease: %w", err)
 	}
@@ -481,12 +483,19 @@ func (f *FileIndex) List(cwd string) ([]SessionInfo, error) {
 		updatedAt int64
 	}
 	var databases []database
+	type directory struct {
+		path  string
+		saved []byte
+		files []string
+	}
+	var directories []directory
 	for _, dirName := range dirNames {
 		dir := filepath.Join(f.Root, dirName)
 		if seenDirs[dir] {
 			continue
 		}
 		seenDirs[dir] = true
+		listed := directory{path: dir, saved: loadInventory(dir, cwd)}
 		err := filepath.Walk(dir, func(path string, info os.FileInfo, err error) error {
 			if err != nil {
 				if os.IsNotExist(err) {
@@ -505,11 +514,13 @@ func (f *FileIndex) List(cwd string) ([]SessionInfo, error) {
 			}
 			databases = append(databases, database{path: path, updatedAt: info.ModTime().UnixMilli()})
 			seenPaths[path] = true
+			listed.files = append(listed.files, path)
 			return nil
 		})
 		if err != nil && !os.IsNotExist(err) {
 			return nil, err
 		}
+		directories = append(directories, listed)
 	}
 	// Listing is read-only discovery. Reuse unchanged successful inspections;
 	// misses use a query-only connection without schema migration. Most of the
@@ -528,6 +539,9 @@ func (f *FileIndex) List(cwd string) ([]SessionInfo, error) {
 		})
 	}
 	workers.Wait()
+	for _, dir := range directories {
+		saveInventory(dir.path, cwd, dir.files, dir.saved)
+	}
 	var out []SessionInfo
 	for _, info := range found {
 		if info != nil {

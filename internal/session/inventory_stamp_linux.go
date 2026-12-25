@@ -5,10 +5,13 @@ import (
 	"syscall"
 )
 
-func inventoryChangeTime(info os.FileInfo) (int64, bool) {
+func inventoryStamp(info os.FileInfo) (inventoryFileStamp, bool) {
 	stat, ok := info.Sys().(*syscall.Stat_t)
 	if !ok {
-		return 0, false
+		return inventoryFileStamp{}, false
 	}
-	return stat.Ctim.Nano(), true
+	return inventoryFileStamp{
+		Device: uint64(stat.Dev), Inode: uint64(stat.Ino), Mode: info.Mode(),
+		Size: info.Size(), ModTime: info.ModTime().UnixNano(), ChangeTime: stat.Ctim.Nano(),
+	}, true
 }

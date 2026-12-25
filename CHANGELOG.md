@@ -7,6 +7,8 @@ also include the generated GitHub comparison for the tagged commit.
 
 ### Changed
 
+- The session list for `snow resume` appears sooner in a project with many
+  sessions: Snow saves what it read and reopens only sessions that changed.
 - Automatic compaction during a task asks for its summary as a continuation of
   the conversation, so the provider's prompt cache covers most of that request.
 - `grep` can return context lines around matches or only the matching file paths.

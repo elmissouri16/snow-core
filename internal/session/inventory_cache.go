@@ -5,6 +5,7 @@ import (
 	"os"
 	"path/filepath"
 	"sync"
+	"time"
 )
 
 // Inventory is still discovered on every List. Only complete successful SQLite
@@ -21,9 +22,12 @@ type inventoryKey struct{ path, cwd string }
 
 type inventoryFingerprint [3]inventoryFileStamp
 
+// inventoryFileStamp is plain data, so a later process can compare it too.
+// The zero value means the file is absent.
 type inventoryFileStamp struct {
-	info  os.FileInfo // nil means absent; SameFile checks identity, not just times
-	ctime int64
+	Device, Inode             uint64
+	Size, ModTime, ChangeTime int64
+	Mode                      os.FileMode
 }
 
 func fingerprintInventory(path string) (inventoryFingerprint, bool) {
@@ -39,30 +43,18 @@ func fingerprintInventory(path string) (inventoryFingerprint, bool) {
 		if !info.Mode().IsRegular() || !singleLink(info) {
 			return inventoryFingerprint{}, false
 		}
-		ctime, ok := inventoryChangeTime(info)
+		// Reading a database can leave an empty sidecar beside it, which holds
+		// nothing; any real write gives it a size or changes the database.
+		if i != 0 && info.Size() == 0 {
+			continue
+		}
+		stamp, ok := inventoryStamp(info)
 		if !ok {
 			return inventoryFingerprint{}, false
 		}
-		fingerprint[i] = inventoryFileStamp{info: info, ctime: ctime}
+		fingerprint[i] = stamp
 	}
 	return fingerprint, true
-}
-
-func (a inventoryFingerprint) equal(b inventoryFingerprint) bool {
-	for i, before := range a {
-		after := b[i]
-		if before.info == nil || after.info == nil {
-			if before.info != nil || after.info != nil {
-				return false
-			}
-			continue
-		}
-		if !os.SameFile(before.info, after.info) || before.info.Size() != after.info.Size() ||
-			!before.info.ModTime().Equal(after.info.ModTime()) || before.info.Mode() != after.info.Mode() || before.ctime != after.ctime {
-			return false
-		}
-	}
-	return true
 }
 
 type inventoryEntry struct {
@@ -88,7 +80,7 @@ func (c *inventoryCache) get(key inventoryKey, fingerprint inventoryFingerprint)
 		return SessionInfo{}, false, false
 	}
 	entry := element.Value.(inventoryEntry)
-	if !entry.fingerprint.equal(fingerprint) {
+	if entry.fingerprint != fingerprint {
 		c.remove(element)
 		return SessionInfo{}, false, false
 	}
@@ -97,16 +89,10 @@ func (c *inventoryCache) get(key inventoryKey, fingerprint inventoryFingerprint)
 }
 
 func (c *inventoryCache) put(key inventoryKey, fingerprint inventoryFingerprint, row SessionInfo, include bool) {
-	// Conservatively account for the fixed entry/map/list and three FileInfo
-	// allocations as well as all variable-length strings. Oversize results are
+	// Conservatively account for the fixed entry/map/list allocations as well as all variable-length strings. Oversize results are
 	// never retained (branch fingerprints, in particular, can grow large).
 	row.Path = "" // restore the caller's spelling on return, not the first caller's
 	bytes := 2048 + len(key.path) + len(key.cwd) + len(row.ID) + len(row.CWD) + len(row.Name) + len(row.searchFingerprint)
-	for _, stamp := range fingerprint {
-		if stamp.info != nil {
-			bytes += len(stamp.info.Name())
-		}
-	}
 	c.mu.Lock()
 	defer c.mu.Unlock()
 	if element := c.entries[key]; element != nil {
@@ -143,11 +129,11 @@ func inspectInventorySession(path, cwd string, updatedAt int64) (SessionInfo, bo
 			row.Path = path
 			return row, include, nil
 		}
-		updatedAt = before[0].info.ModTime().UnixMilli()
+		updatedAt = time.Unix(0, before[0].ModTime).UnixMilli()
 	}
 	row, include, err := inspectSQLiteSession(path, cwd, updatedAt)
 	if err == nil && cacheable {
-		if after, ok := fingerprintInventory(absolute); ok && before.equal(after) {
+		if after, ok := fingerprintInventory(absolute); ok && before == after {
 			sessionInventoryCache.put(key, after, row, include)
 		}
 	}

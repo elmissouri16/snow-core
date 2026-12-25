@@ -1295,6 +1295,13 @@ On macOS/Linux, a process-local LRU reuses complete successful inspections,
 including exclusions, across fresh index instances. Its absolute-path/CWD keys
 and DB/WAL/journal identity, size, mode, mtime, and ctime fingerprints preserve
 external-change invalidation; admission requires stable pre/post fingerprints.
+`List` also saves the inspections of each project directory in
+`.inventory.json` (mode `0600`, replaced atomically, at most 8 MiB), so a new
+process opens only the databases that changed. Its entries are matched by the
+same fingerprints; an empty WAL or journal counts as absent. A missing, damaged,
+or differently versioned file only means the databases are opened again, and
+deleting a session removes it. Raise `inventoryFileFormat` when the way a row
+is derived changes.
 The cache is bounded to 4,096 entries and an 8 MiB retained-data accounting budget.
 Unsupported platforms bypass reuse. Cold inspection and filesystem discovery
 remain linear; real opens/deletions never substitute cached listing identities
