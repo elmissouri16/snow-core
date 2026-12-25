@@ -5,20 +5,58 @@ also include the generated GitHub comparison for the tagged commit.
 
 ## [Unreleased]
 
+## [0.1.0-alpha.13] - 2026-12-25
+
+This alpha is about finishing long tasks. Compaction, output limits, dropped
+connections and provider errors end far fewer turns early, more of each request
+is served from the provider's prompt cache, and the terminal is easier to read.
+
+It remains an alpha: APIs, configuration, and stored formats may still change.
+
+### Before upgrading
+
+- Subagents no longer receive the parent conversation unless `fork_turns` asks
+  for it. Set it if your SDK, RPC or plugin code relied on the old behavior.
+- `tool_history_budget_percent` now defaults to `50` instead of `20`. A config
+  file that already sets it keeps its value.
+
+### Added
+
+- A line starting with `!` runs a shell command yourself and shares its output
+  with the agent.
+- You can save an exact command, or `write` and `edit`, for a project so it
+  stops asking, or deny a call and tell the agent what to do instead.
+- `grep` can return context lines around matches or only the matching file paths.
+  It now prints each path once above its matches, and a long `glob` listing is
+  grouped by directory. Plugins still receive `path:line: text`.
+
 ### Changed
 
 - The session list for `snow resume` appears sooner in a project with many
   sessions: Snow saves what it read and reopens only sessions that changed.
 - Automatic compaction during a task asks for its summary as a continuation of
   the conversation, so the provider's prompt cache covers most of that request.
-- `grep` can return context lines around matches or only the matching file paths.
-  It now prints each path once above its matches, and a long `glob` listing is
-  grouped by directory. Plugins still receive `path:line: text`.
 - A long `bash` or `process_logs` result kept as an artifact shows mostly its end,
   where errors and summaries are.
 - Skill descriptions are shortened in the skill list, and skill names are listed
   in one tool schema instead of three.
 - Print and JSON modes no longer offer `ask_user`, which nothing could answer.
+- The terminal approval card shows the change a `write` or `edit` would make,
+  and a shell command in full instead of one cut-off line.
+- The built-in system prompt now gives working guidance, and requests tell the
+  model its working directory, operating system, date, Git branch, and name.
+- The terminal subagent inspector stops the selected child with `x` and shows
+  tokens and estimated cost per child and in total.
+- Older tool results are no longer shortened in later requests, which kept
+  breaking the provider's prompt cache. Only compaction replaces them.
+- The terminal transcript is easier to scan. Blocks are separated by a blank
+  line and indented, your messages have an accent bar on a quieter background,
+  and each tool call is one row with only its status mark colored. `read`,
+  `grep`, and `glob` show a count instead of their output.
+- Themes have a `code` color for inline code and code blocks, which were drawn
+  in the warning color.
+- MCP servers connect in parallel, so startup waits for the slowest one instead
+  of all of them in turn.
 
 ### Fixed
 
@@ -99,32 +137,11 @@ also include the generated GitHub comparison for the tagged commit.
 - The model reads new tool results up to the inline limit (16 KiB by default).
   Results over 8 KiB were cut to about 5 KiB before it saw them.
 
-### Changed
+### Known limitations
 
-- The terminal approval card shows the change a `write` or `edit` would make,
-  and a shell command in full instead of one cut-off line.
-- You can save an exact command, or `write` and `edit`, for a project so it
-  stops asking, or deny a call and tell the agent what to do instead.
-- A line starting with `!` runs a shell command yourself and shares its output
-  with the agent.
-- The built-in system prompt now gives working guidance, and requests tell the
-  model its working directory, operating system, date, Git branch, and name.
-- Subagents now start without the parent conversation unless `fork_turns` asks
-  for it. This applies to the model tool, RPC, SDK, and plugins.
-- The terminal subagent inspector stops the selected child with `x` and shows
-  tokens and estimated cost per child and in total.
-- Older tool results are no longer shortened in later requests, which kept
-  breaking the provider's prompt cache. Only compaction replaces them.
-- `tool_history_budget_percent` now defaults to `50` instead of `20`. A config
-  file that already sets it keeps its value.
-- The terminal transcript is easier to scan. Blocks are separated by a blank
-  line and indented, your messages have an accent bar on a quieter background,
-  and each tool call is one row with only its status mark colored. `read`,
-  `grep`, and `glob` show a count instead of their output.
-- Themes have a `code` color for inline code and code blocks, which were drawn
-  in the warning color.
-- MCP servers connect in parallel, so startup waits for the slowest one instead
-  of all of them in turn.
+- Alpha binaries are not code-signed or notarized.
+- Loading a tool for the first time, editing the root `AGENTS.md` and compaction
+  each still cost a prompt cache miss.
 
 ## [0.1.0-alpha.12] - 2026-12-20
 
